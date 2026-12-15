@@ -2,320 +2,311 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../lib/supabase";
 
-
 const palavrasOfensivasComentarios = [
-    "idiota",
-    "imbecil",
-    "burro",
-    "burra",
-    "burro demais",
-    "burra demais",
-    "otario",
-    "otaria",
-    "otário",
-    "otária",
-    "retardado",
-    "retardada",
-    "retardado mental",
-    "retardada mental",
-    "babaca",
-    "besta",
-    "cretino",
-    "cretina",
-    "canalha",
-    "patife",
-    "inutil",
-    "inútil",
-    "incompetente",
-    "idiota completo",
-    "idiota completa",
-    "palhaco",
-    "palhaço",
-    "palhaca",
-    "palhaça",
-    "otario de merda",
-    "otária de merda",
-    "sem noção",
-    "sem nocao",
-    "animal",
-    "verme",
-    "lixo",
-    "fracassado",
-    "fracassada",
-    "ridiculo",
-    "ridículo",
-    "ridicula",
-    "ridícula",
-    "nojento",
-    "nojenta",
-    "asqueroso",
-    "asquerosa",
-    "repugnante",
-    "desgraçado",
-    "desgracado",
-    "desgraçada",
-    "desgracada",
-    "maldito",
-    "maldita",
-    "miseravel",
-    "miserável",
-    "safado",
-    "safada",
-    "sacana",
-    "vagabundo",
-    "vagabunda",
-    "moleque",
-    "moleca",
-
-    "merda",
-    "merdinha",
-    "merdao",
-    "merdão",
-    "porra",
-    "porrinha",
-    "caralho",
-    "caralhinho",
-    "cacete",
-    "caceteiro",
-    "caceteira",
-    "foda",
-    "foda-se",
-    "fodase",
-    "foder",
-    "fudê",
-    "fude",
-    "fuder",
-    "fudido",
-    "fudida",
-    "fodido",
-    "fodida",
-    "fucking",
-    "fuck",
-    "shit",
-    "bosta",
-    "bostinha",
-    "bostao",
-    "bostão",
-    "cu",
-    "cuzinho",
-    "cuzão",
-    "cuzao",
-    "cuzona",
-    "buceta",
-    "bucetinha",
-    "bucetao",
-    "bucetão",
-    "xota",
-    "xoxota",
-    "xoxotinha",
-    "pica",
-    "picao",
-    "picão",
-    "piroca",
-    "piroquinha",
-    "rola",
-    "rolinha",
-    "pau no cu",
-
-    "filho da puta",
-    "filha da puta",
-    "filho de uma puta",
-    "filha de uma puta",
-    "filho de puta",
-    "filha de puta",
-    "seu filho da puta",
-    "sua filha da puta",
-    "seu filho de uma puta",
-    "sua filha de uma puta",
-    "seu merda",
-    "sua merda",
-    "seu idiota",
-    "sua idiota",
-    "seu imbecil",
-    "sua imbecil",
-    "seu otario",
-    "sua otaria",
-    "seu otário",
-    "sua otária",
-    "seu babaca",
-    "sua babaca",
-    "seu burro",
-    "sua burra",
-    "seu retardado",
-    "sua retardada",
-    "seu desgraçado",
-    "sua desgraçada",
-    "seu desgracado",
-    "sua desgracada",
-    "seu canalha",
-    "sua canalha",
-    "seu vagabundo",
-    "sua vagabunda",
-    "seu lixo",
-    "sua lixo",
-    "seu verme",
-    "sua verme",
-    "seu nojento",
-    "sua nojenta",
-
-    "vai se foder",
-    "vai tomar no cu",
-    "vai pro inferno",
-    "vai para o inferno",
-    "vai à merda",
-    "vai a merda",
-    "vai pra merda",
-    "vai para merda",
-    "vai se ferrar",
-    "vai se lascar",
-    "vai se danar",
-    "foda-se você",
-    "foda se voce",
-    "foda-se voce",
-    "foda se você",
-    "que se foda",
-    "que se dane",
-    "que se lasque",
-    "que se ferre",
-    "puta que pariu",
-    "puta que o pariu",
-    "filho do caralho",
-    "filha do caralho",
-    "seu pedaço de merda",
-    "sua pedaço de merda",
-    "pedaço de merda",
-    "pedaco de merda",
-    "bando de idiotas",
-    "bando de imbecis",
-    "bando de babacas",
-    "seus idiotas",
-    "suas idiotas",
-    "seus imbecis",
-    "suas imbecis",
-    "seus babacas",
-    "suas babacas",
-
-    "puta",
-    "puto",
-    "putinha",
-    "putinha de merda",
-    "puto de merda",
-    "vadia",
-    "vadia de merda",
-    "vadiazinha",
-    "prostituta de merda",
-    "prostituto de merda",
-    "piranha",
-    "piranha de merda",
-    "piranha velha",
-    "cachorra",
-    "cachorro de merda",
-    "cachorra de merda",
-    "galinha",
-    "galinha de merda",
-
-    "tomar no cu",
-    "tomou no cu",
-    "toma no cu",
-    "vai tomar no cu",
-    "enfia no cu",
-    "enfia isso no cu",
-    "enfia essa merda",
-    "enfia essa porra",
-    "enfia isso",
-    "chupa",
-    "chupa meu pau",
-    "chupa essa",
-    "chupa essa porra",
-    "vai chupar",
-    "vai chupar o dedo",
-    "lambe meu",
-    "se foder",
-    "se fode",
-    "foda se",
-    "foda voce",
-    "foda você",
-
-    "vou te matar",
-    "eu vou te matar",
-    "quero te matar",
-    "vou acabar com voce",
-    "vou acabar com você",
-    "vou acabar contigo",
-    "quero acabar contigo",
-    "vou te pegar",
-    "vou te arrebentar",
-    "vou te bater",
-    "vou bater em voce",
-    "vou bater em você",
-    "vou te espancar",
-    "vou quebrar sua cara",
-    "quebrar sua cara",
-    "vou acabar com sua vida",
-    "acabar com sua vida",
-    "merece morrer",
-    "você merece morrer",
-    "voce merece morrer",
-    "tomara que morra",
-    "tomara que voce morra",
-    "tomara que você morra",
-    "vai morrer",
-    "vou fazer voce sofrer",
-    "vou fazer você sofrer",
-
-    "lixo humano",
-    "ser humano lixo",
-    "escoria",
-    "escória",
-    "escoria humana",
-    "escória humana",
-    "sem vergonha",
-    "sem-vergonha",
-    "cara de pau",
-    "cara de merda",
-    "mente de merda",
-    "vida de merda",
-    "trabalho de merda",
-    "escola de merda",
-    "empresa de merda",
-    "professor de merda",
-    "professora de merda",
-    "aluno de merda",
-    "aluna de merda",
-    "colega de merda",
-    "amigo de merda",
-    "amiga de merda",
-
-    "fdp",
-    "f d p",
-    "f.d.p",
-    "vsf",
-    "vai tomar no c",
-    "vtc",
-    "vtnc",
-    "pqp",
-    "p q p",
-    "p.q.p",
-    "tnc",
-    "toma no c",
-    "seu fdp",
-    "sua fdp",
-    "seu f d p",
-    "sua f d p",
-    "filho duma puta",
-    "filha duma puta",
-    "filho duma p",
-    "filha duma p",
-    "fdp de merda",
-    "idiota de merda",
-    "imbecil de merda",
-    "babaca de merda",
-    "otario de merda",
-    "otária de merda",
-    "burro de merda",
-    "burra de merda",
-    "retardado de merda",
-    "retardada de merda",
+  "idiota",
+  "imbecil",
+  "burro",
+  "burra",
+  "burro demais",
+  "burra demais",
+  "otario",
+  "otaria",
+  "otário",
+  "otária",
+  "retardado",
+  "retardada",
+  "retardado mental",
+  "retardada mental",
+  "babaca",
+  "besta",
+  "cretino",
+  "cretina",
+  "canalha",
+  "patife",
+  "inutil",
+  "inútil",
+  "incompetente",
+  "idiota completo",
+  "idiota completa",
+  "palhaco",
+  "palhaço",
+  "palhaca",
+  "palhaça",
+  "otario de merda",
+  "otária de merda",
+  "sem noção",
+  "sem nocao",
+  "animal",
+  "verme",
+  "lixo",
+  "fracassado",
+  "fracassada",
+  "ridiculo",
+  "ridículo",
+  "ridicula",
+  "ridícula",
+  "nojento",
+  "nojenta",
+  "asqueroso",
+  "asquerosa",
+  "repugnante",
+  "desgraçado",
+  "desgracado",
+  "desgraçada",
+  "desgracada",
+  "maldito",
+  "maldita",
+  "miseravel",
+  "miserável",
+  "safado",
+  "safada",
+  "sacana",
+  "vagabundo",
+  "vagabunda",
+  "moleque",
+  "moleca",
+  "merda",
+  "merdinha",
+  "merdao",
+  "merdão",
+  "porra",
+  "porrinha",
+  "caralho",
+  "caralhinho",
+  "cacete",
+  "caceteiro",
+  "caceteira",
+  "foda",
+  "foda-se",
+  "fodase",
+  "foder",
+  "fudê",
+  "fude",
+  "fuder",
+  "fudido",
+  "fudida",
+  "fodido",
+  "fodida",
+  "fucking",
+  "fuck",
+  "shit",
+  "bosta",
+  "bostinha",
+  "bostao",
+  "bostão",
+  "cu",
+  "cuzinho",
+  "cuzão",
+  "cuzao",
+  "cuzona",
+  "buceta",
+  "bucetinha",
+  "bucetao",
+  "bucetão",
+  "xota",
+  "xoxota",
+  "xoxotinha",
+  "pica",
+  "picao",
+  "picão",
+  "piroca",
+  "piroquinha",
+  "rola",
+  "rolinha",
+  "pau no cu",
+  "filho da puta",
+  "filha da puta",
+  "filho de uma puta",
+  "filha de uma puta",
+  "filho de puta",
+  "filha de puta",
+  "seu filho da puta",
+  "sua filha da puta",
+  "seu filho de uma puta",
+  "sua filha de uma puta",
+  "seu merda",
+  "sua merda",
+  "seu idiota",
+  "sua idiota",
+  "seu imbecil",
+  "sua imbecil",
+  "seu otario",
+  "sua otaria",
+  "seu otário",
+  "sua otária",
+  "seu babaca",
+  "sua babaca",
+  "seu burro",
+  "sua burra",
+  "seu retardado",
+  "sua retardada",
+  "seu desgraçado",
+  "sua desgraçada",
+  "seu desgracado",
+  "sua desgracada",
+  "seu canalha",
+  "sua canalha",
+  "seu vagabundo",
+  "sua vagabunda",
+  "seu lixo",
+  "sua lixo",
+  "seu verme",
+  "sua verme",
+  "seu nojento",
+  "sua nojenta",
+  "vai se foder",
+  "vai tomar no cu",
+  "vai pro inferno",
+  "vai para o inferno",
+  "vai à merda",
+  "vai a merda",
+  "vai pra merda",
+  "vai para merda",
+  "vai se ferrar",
+  "vai se lascar",
+  "vai se danar",
+  "foda-se você",
+  "foda se voce",
+  "foda-se voce",
+  "foda se você",
+  "que se foda",
+  "que se dane",
+  "que se lasque",
+  "que se ferre",
+  "puta que pariu",
+  "puta que o pariu",
+  "filho do caralho",
+  "filha do caralho",
+  "seu pedaço de merda",
+  "sua pedaço de merda",
+  "pedaço de merda",
+  "pedaco de merda",
+  "bando de idiotas",
+  "bando de imbecis",
+  "bando de babacas",
+  "seus idiotas",
+  "suas idiotas",
+  "seus imbecis",
+  "suas imbecis",
+  "seus babacas",
+  "suas babacas",
+  "puta",
+  "puto",
+  "putinha",
+  "putinha de merda",
+  "puto de merda",
+  "vadia",
+  "vadia de merda",
+  "vadiazinha",
+  "prostituta de merda",
+  "prostituto de merda",
+  "piranha",
+  "piranha de merda",
+  "piranha velha",
+  "cachorra",
+  "cachorro de merda",
+  "cachorra de merda",
+  "galinha",
+  "galinha de merda",
+  "tomar no cu",
+  "tomou no cu",
+  "toma no cu",
+  "vai tomar no cu",
+  "enfia no cu",
+  "enfia isso no cu",
+  "enfia essa merda",
+  "enfia essa porra",
+  "enfia isso",
+  "chupa",
+  "chupa meu pau",
+  "chupa essa",
+  "chupa essa porra",
+  "vai chupar",
+  "vai chupar o dedo",
+  "lambe meu",
+  "se foder",
+  "se fode",
+  "foda se",
+  "foda voce",
+  "foda você",
+  "vou te matar",
+  "eu vou te matar",
+  "quero te matar",
+  "vou acabar com voce",
+  "vou acabar com você",
+  "vou acabar contigo",
+  "quero acabar contigo",
+  "vou te pegar",
+  "vou te arrebentar",
+  "vou te bater",
+  "vou bater em voce",
+  "vou bater em você",
+  "vou te espancar",
+  "vou quebrar sua cara",
+  "quebrar sua cara",
+  "vou acabar com sua vida",
+  "acabar com sua vida",
+  "merece morrer",
+  "você merece morrer",
+  "voce merece morrer",
+  "tomara que morra",
+  "tomara que voce morra",
+  "tomara que você morra",
+  "vai morrer",
+  "vou fazer voce sofrer",
+  "vou fazer você sofrer",
+  "lixo humano",
+  "ser humano lixo",
+  "escoria",
+  "escória",
+  "escoria humana",
+  "escória humana",
+  "sem vergonha",
+  "sem-vergonha",
+  "cara de pau",
+  "cara de merda",
+  "mente de merda",
+  "vida de merda",
+  "trabalho de merda",
+  "escola de merda",
+  "empresa de merda",
+  "professor de merda",
+  "professora de merda",
+  "aluno de merda",
+  "aluna de merda",
+  "colega de merda",
+  "amigo de merda",
+  "amiga de merda",
+  "fdp",
+  "f d p",
+  "f.d.p",
+  "vsf",
+  "vai tomar no c",
+  "vtc",
+  "vtnc",
+  "pqp",
+  "p q p",
+  "p.q.p",
+  "tnc",
+  "toma no c",
+  "seu fdp",
+  "sua fdp",
+  "seu f d p",
+  "sua f d p",
+  "filho duma puta",
+  "filha duma puta",
+  "filho duma p",
+  "filha duma p",
+  "fdp de merda",
+  "idiota de merda",
+  "imbecil de merda",
+  "babaca de merda",
+  "otario de merda",
+  "otária de merda",
+  "burro de merda",
+  "burra de merda",
+  "retardado de merda",
+  "retardada de merda",
 ];
 
 function normalizarTextoComentario(conteudo) {
@@ -426,15 +417,45 @@ function Ambiente({ irPara, tema = "claro" }) {
     carregando: true,
   });
 
+  const [usuario, setUsuario] = useState({});
+
+  const usuarioId = usuario.id || usuario.email || "usuario";
+  const nomeUsuario = usuario.nome || usuario.name || usuario.user_metadata?.nome || "Usuário";
+
+  function usuarioAuthId() {
+    return usuario.id || null;
+  }
+
   async function deletarDesabafo(id) {
-    const confirmar = window.confirm("Deseja realmente deletar este desabafo?");
-    if (!confirmar) return;
-    const { error } = await supabase.from("posts_ambiente").delete().eq("id", id);
-    if (error) {
-      console.error("Erro ao deletar desabafo:", error);
-      alert("Não foi possível deletar o desabafo.");
+    const { data: authData } = await supabase.auth.getUser();
+    const idUsuario = authData?.user?.id || usuarioAuthId();
+
+    if (!idUsuario) {
+      alert("Faça login para apagar o seu desabafo.");
       return;
     }
+
+    const confirmar = window.confirm(
+      "Deseja apagar o seu desabafo? Ele sairá da visualização, mas o registro permanecerá salvo no sistema por segurança."
+    );
+    if (!confirmar) return;
+
+    const { error } = await supabase
+      .from("posts_ambiente")
+      .update({
+        excluido: true,
+        excluido_em: new Date().toISOString(),
+        excluido_por: idUsuario,
+      })
+      .eq("id", id)
+      .eq("usuario_id", idUsuario);
+
+    if (error) {
+      console.error("Erro ao apagar desabafo:", error);
+      alert("Não foi possível apagar o desabafo.");
+      return;
+    }
+
     setDesabafos((atual) => atual.filter((item) => item.id !== id));
   }
 
@@ -464,8 +485,6 @@ function Ambiente({ irPara, tema = "claro" }) {
     }
     alert("Denúncia enviada. Obrigado por ajudar a manter o ambiente seguro.");
   }
-
-  const [usuario, setUsuario] = useState({});
 
   const carregarStatusMinicurso = useCallback(async (usuarioAutenticado = null) => {
     try {
@@ -537,13 +556,6 @@ function Ambiente({ irPara, tema = "claro" }) {
     };
   }, [carregarStatusMinicurso]);
 
-  const usuarioId = usuario.id || usuario.email || "usuario";
-  const nomeUsuario = usuario.nome || usuario.name || usuario.user_metadata?.nome || "Usuário";
-
-  function usuarioAuthId() {
-    return usuario.id || null;
-  }
-
   const [tempoAtual, setTempoAtual] = useState(new Date());
 
   useEffect(() => {
@@ -593,7 +605,7 @@ function Ambiente({ irPara, tema = "claro" }) {
         if (montadoRef.current) setDesabafos([]);
         return;
       }
-      const postsVisiveis = data || [];
+      const postsVisiveis = (data || []).filter((post) => post?.excluido !== true);
       const postsComComentarios = await Promise.all(
         postsVisiveis.map(async (post) => {
           const { data: comentariosBanco, error: erroComentarios } = await supabase
@@ -757,7 +769,7 @@ function Ambiente({ irPara, tema = "claro" }) {
 
   async function apoiar(id) {
     const idUsuario = usuarioAuthId();
-        if (!idUsuario) {
+    if (!idUsuario) {
       alert("Entre na sua conta para apoiar um desabafo.");
       return;
     }
@@ -906,10 +918,10 @@ function Ambiente({ irPara, tema = "claro" }) {
     alert("Denúncia enviada. Obrigado por ajudar a manter o Pulsan seguro.");
   }
 
-  const meusDesabafos = desabafos.filter((item) => item.souAutor === true);
+  const meusDesabafos = desabafos.filter((item) => item.souAutor === true && item.excluido !== true);
   const listaExibicao = aba === "meus"
     ? meusDesabafos
-    : desabafos.filter((item) => item.souAutor !== true);
+    : desabafos.filter((item) => item.souAutor !== true && item.excluido !== true);
   const notificacoesNaoLidas = notificacoes.filter((item) => !item.lida).length;
   const sequenciaAtual = obterSequenciaApoio();
 
@@ -1025,8 +1037,6 @@ function Ambiente({ irPara, tema = "claro" }) {
           color: var(--ambiente-text);
           background: var(--ambiente-input);
           border-color: var(--ambiente-border-strong);
-        }
-        .ambiente-pulsan .ambiente-comment-input {
           direction: ltr;
           unicode-bidi: plaintext;
           text-align: left;
@@ -1207,7 +1217,7 @@ function Ambiente({ irPara, tema = "claro" }) {
         .ambiente-comment-form { display:flex; gap:8px; margin-top:12px; }
         .ambiente-comment-input { flex:1; min-width:0; border:1px solid #C9DCFA; border-radius:14px; padding:12px 14px; outline:none; color:var(--ambiente-text); background:var(--ambiente-card); }
         .ambiente-side { position:sticky; top:94px; }
-       .ambiente-fab {
+        .ambiente-fab {
           position: fixed !important;
           right: 24px !important;
           left: auto !important;
@@ -1243,7 +1253,7 @@ function Ambiente({ irPara, tema = "claro" }) {
           outline: 3px solid #A8C7FF;
           outline-offset: 4px;
         }
-       
+
         @media (max-width: 560px) {
           .ambiente-shell, .ambiente-header-inner { width:min(100% - 20px, 980px); }
           .ambiente-hero { padding-top:16px; }
@@ -1256,7 +1266,7 @@ function Ambiente({ irPara, tema = "claro" }) {
           .ambiente-action.primary { grid-column:1 / -1; }
           .ambiente-comment-form { flex-direction:column; }
           .ambiente-comment-form button { min-height:44px; }
-         
+
           .ambiente-mini-fab { right:90px; bottom:92px; }
           .ambiente-fab {
             right: 16px !important;
@@ -1332,7 +1342,7 @@ function Ambiente({ irPara, tema = "claro" }) {
           .ambiente-pulsan *{scroll-behavior:auto!important;transition:none!important}
         }
       `}</style>
-            <header className="ambiente-header">
+      <header className="ambiente-header">
         <div className="ambiente-header-inner">
           <div className="ambiente-brand">
             <img className="ambiente-logo" src="/logo.png" alt="Pulsan" />
@@ -1342,14 +1352,14 @@ function Ambiente({ irPara, tema = "claro" }) {
             </div>
           </div>
           <nav className="ambiente-nav" aria-label="Navegação do Ambiente">
-            <button className={`ambiente-nav-btn ${aba === "feed" ? "active" : ""}`} onClick={() => setAba("feed")}>
+            <button type="button" className={`ambiente-nav-btn ${aba === "feed" ? "active" : ""}`} onClick={() => setAba("feed")}>
               <Icon name="heart" size={17} /> <span>Comunidade</span>
             </button>
-            <button className={`ambiente-nav-btn ${aba === "meus" ? "active" : ""}`} onClick={() => setAba("meus")}>
+            <button type="button" className={`ambiente-nav-btn ${aba === "meus" ? "active" : ""}`} onClick={() => setAba("meus")}>
               <Icon name="user" size={17} /> <span>Meus desabafos</span>
             </button>
             {notificacoesNaoLidas > 0 && (
-              <button className="ambiente-nav-btn" onClick={marcarNotificacoesComoLidas} title="Marcar notificações como lidas">
+              <button type="button" className="ambiente-nav-btn" onClick={marcarNotificacoesComoLidas} title="Marcar notificações como lidas">
                 <Icon name="bell" size={17} /> <span>{notificacoesNaoLidas}</span>
               </button>
             )}
@@ -1403,6 +1413,7 @@ function Ambiente({ irPara, tema = "claro" }) {
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => irPara("autocuidado")}
                 style={{
                   border: 0,
@@ -1443,7 +1454,7 @@ function Ambiente({ irPara, tema = "claro" }) {
             </div>
           </div>
           {!statusMinicurso.carregando && !statusMinicurso.concluido && (
-            <button className="ambiente-action primary" onClick={() => irPara("mini-curso-chat")} style={{ whiteSpace: "nowrap", minHeight: 44 }}>
+            <button type="button" className="ambiente-action primary" onClick={() => irPara("mini-curso-chat")} style={{ whiteSpace: "nowrap", minHeight: 44 }}>
               Fazer minicurso
             </button>
           )}
@@ -1457,7 +1468,7 @@ function Ambiente({ irPara, tema = "claro" }) {
                 Você tem {notificacoesNaoLidas} novo(s) comentário(s) para conferir.
               </div>
             </div>
-            <button className="ambiente-action primary" onClick={marcarNotificacoesComoLidas}>Ver e marcar como lidas</button>
+            <button type="button" className="ambiente-action primary" onClick={marcarNotificacoesComoLidas}>Ver e marcar como lidas</button>
           </section>
         )}
 
@@ -1511,11 +1522,11 @@ function Ambiente({ irPara, tema = "claro" }) {
                         {item.criado_em && <span>• {formatarTempoRelativo(item.criado_em)}</span>}
                       </div>
                     </div>
-                    {aba === "meus" && dono ? (
-                      <button onClick={() => deletarDesabafo(item.id)} title="Deletar desabafo" aria-label="Deletar desabafo" style={{ border: 0, background: "transparent", fontSize: 18, cursor: "pointer" }}><Icon name="trash" size={18} /></button>
-                    ) : !dono ? (
-                      <button onClick={() => denunciarDesabafo(item)} title="Denunciar desabafo" aria-label="Denunciar desabafo" style={{ border: 0, background: "transparent", color: "#5E7594", fontSize: 12, fontWeight: 750, cursor: "pointer" }}><Icon name="flag" size={18} /></button>
-                    ) : null}
+                    {dono ? (
+                      <button type="button" onClick={() => deletarDesabafo(item.id)} title="Apagar meu desabafo" aria-label="Apagar meu desabafo" style={{ border: 0, background: "transparent", color: "#5E7594", fontSize: 18, cursor: "pointer" }}><Icon name="trash" size={18} /></button>
+                    ) : (
+                      <button type="button" onClick={() => denunciarDesabafo(item)} title="Denunciar desabafo" aria-label="Denunciar desabafo" style={{ border: 0, background: "transparent", color: "#5E7594", fontSize: 12, fontWeight: 750, cursor: "pointer" }}><Icon name="flag" size={18} /></button>
+                    )}
                   </div>
 
                   <div style={{ marginTop: 17, background: urgencia.fundo, border: `1px solid ${urgencia.borda}`, borderRadius: 14, padding: "10px 12px", display: "flex", gap: 9, alignItems: "flex-start" }}>
@@ -1535,14 +1546,15 @@ function Ambiente({ irPara, tema = "claro" }) {
                   </div>
 
                   <div className="ambiente-actions">
-                    <button className={`ambiente-action ${jaApoiou ? "supported" : ""}`} onClick={() => apoiar(item.id)}>
+                    <button type="button" className={`ambiente-action ${jaApoiou ? "supported" : ""}`} onClick={() => apoiar(item.id)}>
                       {jaApoiou ? <><Icon name="heart" size={16} /> Apoiando</> : <><Icon name="heart" size={16} /> Apoiar</>}{apoiadores.length > 0 ? ` ${apoiadores.length}` : ""}
                     </button>
-                    <button className="ambiente-action" onClick={() => setComentariosAbertos(comentariosAbertos === item.id ? null : item.id)}>
+                    <button type="button" className="ambiente-action" onClick={() => setComentariosAbertos(comentariosAbertos === item.id ? null : item.id)}>
                       <Icon name="message" size={16} /> Comentar{comentarios.length > 0 ? ` ${comentarios.length}` : ""}
                     </button>
                     {!dono && (
                       <button
+                        type="button"
                         className="ambiente-action primary"
                         onClick={() => statusMinicurso.concluido ? solicitarChat(item) : irPara("mini-curso-chat")}
                         disabled={statusMinicurso.carregando}
@@ -1580,7 +1592,22 @@ function Ambiente({ irPara, tema = "claro" }) {
                       ))}
 
                       <div className="ambiente-comment-form">
-                        <input className="ambiente-comment-input" type="text" dir="ltr" autoComplete="off" value={comentario} onChange={(e) => setComentario(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarComentario(item.id); } }} placeholder="Escreva uma palavra de apoio..." disabled={enviandoComentario} />
+                        <input
+                          className="ambiente-comment-input"
+                          type="text"
+                          dir="ltr"
+                          autoComplete="off"
+                          value={comentario}
+                          onChange={(e) => setComentario(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              enviarComentario(item.id);
+                            }
+                          }}
+                          placeholder="Escreva uma palavra de apoio..."
+                          disabled={enviandoComentario}
+                        />
                         <button type="button" className="ambiente-action primary" onClick={() => enviarComentario(item.id)} disabled={enviandoComentario}>
                           {enviandoComentario ? "Enviando..." : "Enviar"}
                         </button>
@@ -1631,7 +1658,7 @@ function Ambiente({ irPara, tema = "claro" }) {
                 Cada apoio conta. O objetivo não é competir, mas lembrar que acolhimento também é uma forma de cuidado.
               </p>
               {[7, 14, 30].includes(sequenciaAtual) && (
-                <button className="ambiente-action primary" style={{ width: "100%", marginTop: 12 }} onClick={compartilharSequenciaApoio}>
+                <button type="button" className="ambiente-action primary" style={{ width: "100%", marginTop: 12 }} onClick={compartilharSequenciaApoio}>
                   <Icon name="share" size={16} /> Compartilhar minha sequência
                 </button>
               )}
@@ -1640,7 +1667,7 @@ function Ambiente({ irPara, tema = "claro" }) {
         </div>
       </main>
 
-      <button className="ambiente-mini-fab" onClick={() => setAba(aba === "meus" ? "feed" : "meus")} title="Alternar entre comunidade e meus desabafos" aria-label="Alternar entre comunidade e meus desabafos">⋯</button>
+      <button type="button" className="ambiente-mini-fab" onClick={() => setAba(aba === "meus" ? "feed" : "meus")} title="Alternar entre comunidade e meus desabafos" aria-label="Alternar entre comunidade e meus desabafos">⋯</button>
       {typeof document !== "undefined" && createPortal(
         <button type="button" className="ambiente-fab" onClick={() => irPara("desabafar")} title="Desabafar" aria-label="Desabafar">
           <Icon name="edit" size={19} />

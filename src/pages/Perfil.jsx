@@ -27,8 +27,18 @@ const ICONES = {
 
 function Icone({ nome, tamanho = 20, cor = "currentColor", espessura = 2 }) {
   return (
-    <svg width={tamanho} height={tamanho} viewBox="0 0 24 24" fill="none" stroke={cor} strokeWidth={espessura}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
+    <svg
+      width={tamanho}
+      height={tamanho}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={cor}
+      strokeWidth={espessura}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ flex: "none" }}
+    >
       {ICONES[nome] || ICONES.coracao}
     </svg>
   );
@@ -50,56 +60,166 @@ const ABAS = [
   ["aparencia", "Aparência", "sol"],
 ];
 
+const CHAVES_SESSAO = [
+  "usuarioLogado",
+  "pulsanNome",
+  "pulsanFoto",
+  "pulsanEmail",
+  "pulsanTipo",
+  "pulsanTipoUsuario",
+  "tipoUsuario",
+  "tipo",
+  "pulsanPsicologoParceiro",
+  "pulsanPontos",
+  "pulsanAjudas",
+];
+
+function lerStorageSeguro(chave, padrao = "") {
+  if (typeof window === "undefined") return padrao;
+  try {
+    return window.localStorage.getItem(chave) ?? padrao;
+  } catch {
+    return padrao;
+  }
+}
+
+function gravarStorageSeguro(chave, valor) {
+  if (typeof window === "undefined") return;
+  try {
+    if (valor === null || valor === undefined) {
+      window.localStorage.removeItem(chave);
+    } else {
+      window.localStorage.setItem(chave, String(valor));
+    }
+  } catch {
+    // Ignora falhas de armazenamento local
+  }
+}
+
+function limparSessaoLocal() {
+  CHAVES_SESSAO.forEach((chave) => gravarStorageSeguro(chave, null));
+}
+
 function calcularNivel(pontos) {
   let indice = 0;
-  NIVEIS.forEach((n, i) => { if (pontos >= n.min) indice = i; });
+  NIVEIS.forEach((n, i) => {
+    if (pontos >= n.min) indice = i;
+  });
   const atual = NIVEIS[indice];
   const proximo = NIVEIS[indice + 1];
-  const pct = proximo ? Math.min(100, ((pontos - atual.min) / (proximo.min - atual.min)) * 100) : 100;
-  return { atual, proximo, pct, falta: proximo ? proximo.min - pontos : 0 };
+  const pct = proximo
+    ? Math.min(100, Math.max(0, ((pontos - atual.min) / (proximo.min - atual.min)) * 100))
+    : 100;
+  return { atual, proximo, pct, falta: proximo ? Math.max(0, proximo.min - pontos) : 0 };
 }
 
 /* ═════════ HOOKS (lógica separada da tela) ═════════ */
 function usePerfil() {
-  const [nome, setNome] = useState(localStorage.getItem("pulsanNome") || "Usuário Pulsan");
-  const [foto, setFoto] = useState(localStorage.getItem("pulsanFoto") || "");
-  const [email, setEmail] = useState("");
-  const tipoUsuario =
-    localStorage.getItem("pulsanTipoUsuario") || localStorage.getItem("tipoUsuario") ||
-    localStorage.getItem("tipo") || "Membro Pulsan";
+  const [nome, setNome] = useState(() => lerStorageSeguro("pulsanNome", "Usuário Pulsan"));
+  const [foto, setFoto] = useState(() => lerStorageSeguro("pulsanFoto", ""));
+  const [email, setEmail] = useState(() => lerStorageSeguro("pulsanEmail", ""));
+  const [verificadoPsicologo, setVerificadoPsicologo] = useState(
+    () => lerStorageSeguro("pulsanPsicologoParceiro", "") === "true"
+  );
+
+  const tipoBruto =
+    lerStorageSeguro("pulsanTipo", "") ||
+    lerStorageSeguro("pulsanTipoUsuario", "") ||
+    lerStorageSeguro("tipoUsuario", "") ||
+    lerStorageSeguro("tipo", "") ||
+    "Membro Pulsan";
+
+  const rotulosTipo = {
+    aluno: "Aluno",
+    visitante: "Visitante",
+    colaborador: "Funcionário",
+    psicologo: "Psicólogo parceiro",
+    admin: "Equipe Pulsan",
+  };
+
+  const tipoUsuario = rotulosTipo[String(tipoBruto).toLowerCase()] || tipoBruto;
 
   useEffect(() => {
     let ativo = true;
     (async () => {
+      if (!supabase?.auth || !supabase?.from) return;
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
         if (!user || !ativo) return;
-        const { data, error } = await supabase.from("perfis").select("nome, foto_url").eq("id", user.id).maybeSingle();
+
+        const { data, error } = await supabase
+          .from("perfis")
+          .select("nome, foto_url, psicologo_parceiro")
+          .eq("id", user.id)
+          .maybeSingle();
+
         if (error) console.warn("Não foi possível carregar o perfil:", error);
-        const nomeBanco = data?.nome || user.user_metadata?.nome;
-        const fotoBanco = data?.foto_url || user.user_metadata?.foto_url || user.user_metadata?.foto || localStorage.getItem("pulsanFoto") || "";
-        setEmail(user.email || "");
-        if (nomeBanco) { setNome(nomeBanco); localStorage.setItem("pulsanNome", nomeBanco); }
-        if (fotoBanco) { setFoto(fotoBanco); localStorage.setItem("pulsanFoto", fotoBanco); }
-      } catch (e) { console.error("Erro ao carregar perfil:", e); }
+
+        const nomeBanco = data?.nome || user.user_metadata?.nome || "";
+        const fotoBanco =
+          data?.foto_url ||
+          user.user_metadata?.foto_url ||
+          user.user_metadata?.foto ||
+          lerStorageSeguro("pulsanFoto", "") ||
+          "";
+
+        if (!ativo) return;
+        if (user.email) {
+          setEmail(user.email);
+          gravarStorageSeguro("pulsanEmail", user.email);
+        }
+        if (nomeBanco) {
+          setNome(nomeBanco);
+          gravarStorageSeguro("pulsanNome", nomeBanco);
+        }
+        if (fotoBanco) {
+          setFoto(fotoBanco);
+          gravarStorageSeguro("pulsanFoto", fotoBanco);
+        }
+        if (typeof data?.psicologo_parceiro === "boolean") {
+          setVerificadoPsicologo(data.psicologo_parceiro);
+          gravarStorageSeguro("pulsanPsicologoParceiro", data.psicologo_parceiro ? "true" : "false");
+        }
+      } catch (e) {
+        console.error("Erro ao carregar perfil:", e);
+      }
     })();
-    return () => { ativo = false; };
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   /** Salva nome, foto e e-mail. Lança erro em caso de falha; devolve um aviso extra sobre o e-mail. */
   async function salvar(nomeLimpo, emailLimpo, novaFoto, campos = {}) {
-    const { data: { user }, error: erroUsuario } = await supabase.auth.getUser();
+    if (!supabase?.auth || !supabase?.from) {
+      throw new Error("Serviço de autenticação indisponível no momento.");
+    }
+
+    const {
+      data: { user },
+      error: erroUsuario,
+    } = await supabase.auth.getUser();
     if (erroUsuario || !user) throw new Error("Usuário não autenticado.");
+
     const atualizarNome = campos.nome === true;
     const atualizarFoto = campos.foto === true;
     const atualizarEmail = campos.email === true;
-    if (!atualizarNome && !atualizarFoto && !atualizarEmail) throw new Error("Selecione pelo menos uma informação para alterar.");
+
+    if (!atualizarNome && !atualizarFoto && !atualizarEmail) {
+      throw new Error("Selecione pelo menos uma informação para alterar.");
+    }
 
     const atualizacao = {};
     if (atualizarNome) atualizacao.nome = nomeLimpo;
     if (atualizarFoto) atualizacao.foto_url = novaFoto || null;
+
     if (Object.keys(atualizacao).length) {
-      const { error: erroPerfil } = await supabase.from("perfis").update(atualizacao).eq("id", user.id);
+      const { error: erroPerfil } = await supabase
+        .from("perfis")
+        .update(atualizacao)
+        .eq("id", user.id);
       if (erroPerfil) throw erroPerfil;
     }
 
@@ -111,63 +231,117 @@ function usePerfil() {
     }
 
     const nomeFinal = atualizarNome ? nomeLimpo : nome;
-    const fotoFinal = atualizarFoto ? (novaFoto || "") : foto;
+    const fotoFinal = atualizarFoto ? novaFoto || "" : foto;
     const emailFinal = atualizarEmail ? emailLimpo : email;
-    if (atualizarNome) { setNome(nomeFinal); localStorage.setItem("pulsanNome", nomeFinal); }
-    if (atualizarFoto) { setFoto(fotoFinal); if (fotoFinal) localStorage.setItem("pulsanFoto", fotoFinal); else localStorage.removeItem("pulsanFoto"); }
-    if (atualizarEmail) setEmail(emailFinal);
+
+    if (atualizarNome) {
+      setNome(nomeFinal);
+      gravarStorageSeguro("pulsanNome", nomeFinal);
+    }
+    if (atualizarFoto) {
+      setFoto(fotoFinal);
+      gravarStorageSeguro("pulsanFoto", fotoFinal ? fotoFinal : null);
+    }
+    if (atualizarEmail) {
+      setEmail(emailFinal);
+      gravarStorageSeguro("pulsanEmail", emailFinal);
+    }
 
     const metadata = {};
     if (atualizarNome) metadata.nome = nomeFinal;
     if (atualizarFoto) metadata.foto_url = fotoFinal;
+
     if (Object.keys(metadata).length) {
-      try { await supabase.auth.updateUser({ data: metadata }); }
-      catch (e) { console.warn("Não foi possível atualizar os dados complementares:", e); }
+      try {
+        await supabase.auth.updateUser({ data: metadata });
+      } catch (e) {
+        console.warn("Não foi possível atualizar os dados complementares:", e);
+      }
     }
+
     try {
-      const logado = JSON.parse(localStorage.getItem("usuarioLogado") || "{}");
+      const logado = JSON.parse(lerStorageSeguro("usuarioLogado", "{}") || "{}");
       const cache = { ...logado, id: user.id };
       if (atualizarNome) cache.nome = nomeFinal;
       if (atualizarEmail) cache.email = emailFinal;
-      if (atualizarFoto) { cache.foto = fotoFinal; cache.foto_url = fotoFinal; }
-      localStorage.setItem("usuarioLogado", JSON.stringify(cache));
-    } catch { /* cache local é complementar */ }
+      if (atualizarFoto) {
+        cache.foto = fotoFinal;
+        cache.foto_url = fotoFinal;
+      }
+      gravarStorageSeguro("usuarioLogado", JSON.stringify(cache));
+    } catch {
+      // Cache local é complementar
+    }
+
     return aviso;
   }
 
-  return { nome, foto, email, tipoUsuario, salvar };
+  return { nome, foto, email, tipoUsuario, verificadoPsicologo, salvar };
 }
 
 function useEstatisticas() {
   const [quantidade, setQuantidade] = useState(0);
   const [media, setMedia] = useState("—");
-  const [ajudas, setAjudas] = useState(0);
-  const [pontos, setPontos] = useState(0);
+  const [ajudas, setAjudas] = useState(() => Number(lerStorageSeguro("pulsanAjudas", "0")) || 0);
+  const [pontos, setPontos] = useState(() => Number(lerStorageSeguro("pulsanPontos", "0")) || 0);
 
   useEffect(() => {
     let ativo = true;
     (async () => {
       try {
-        const avaliacoes = JSON.parse(localStorage.getItem("pulsanAvaliacoes") || "[]");
-        const q = avaliacoes.length;
-        const m = q > 0 ? (avaliacoes.reduce((t, a) => t + Number(a?.nota || 0), 0) / q).toFixed(1) : "—";
-        if (ativo) { setQuantidade(q); setMedia(m); }
+        const avaliacoes = JSON.parse(lerStorageSeguro("pulsanAvaliacoes", "[]") || "[]");
+        const q = Array.isArray(avaliacoes) ? avaliacoes.length : 0;
+        const m =
+          q > 0
+            ? (
+                avaliacoes.reduce((t, a) => t + Number(a?.nota || 0), 0) / q
+              ).toFixed(1)
+            : "—";
+        if (ativo) {
+          setQuantidade(q);
+          setMedia(m);
+        }
 
-        const { data: { user }, error: erroUsuario } = await supabase.auth.getUser();
+        if (!supabase?.auth || !supabase?.from) return;
+
+        const {
+          data: { user },
+          error: erroUsuario,
+        } = await supabase.auth.getUser();
         if (erroUsuario) console.warn("Não foi possível identificar o usuário:", erroUsuario);
-        if (!user) { if (ativo) { setAjudas(0); setPontos(0); } return; }
+        if (!user) {
+          if (ativo) {
+            setAjudas(0);
+            setPontos(0);
+          }
+          return;
+        }
 
-        const { data, error } = await supabase.from("pontos_pulsan").select("pontos, ajudas").eq("usuario_id", user.id).maybeSingle();
-        if (error) { console.warn("Não foi possível carregar os pontos do Pulsan:", error); return; }
+        const { data, error } = await supabase
+          .from("pontos_pulsan")
+          .select("pontos, ajudas")
+          .eq("usuario_id", user.id)
+          .maybeSingle();
+
+        if (error) {
+          console.warn("Não foi possível carregar os pontos do Pulsan:", error);
+          return;
+        }
         if (!ativo) return;
 
-        const p = Number(data?.pontos ?? 0), a = Number(data?.ajudas ?? 0);
-        setPontos(p); setAjudas(a);
-        localStorage.setItem("pulsanPontos", String(p));
-        localStorage.setItem("pulsanAjudas", String(a));
-      } catch (e) { console.warn("Erro ao carregar estatísticas:", e); }
+        const p = Number(data?.pontos ?? 0);
+        const a = Number(data?.ajudas ?? 0);
+        setPontos(p);
+        setAjudas(a);
+        gravarStorageSeguro("pulsanPontos", String(p));
+        gravarStorageSeguro("pulsanAjudas", String(a));
+      } catch (e) {
+        console.warn("Erro ao carregar estatísticas:", e);
+      }
     })();
-    return () => { ativo = false; };
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   return { quantidade, media, ajudas, pontos };
@@ -178,13 +352,18 @@ function useContador(alvo, reduzir) {
   const anterior = useRef(0);
   useEffect(() => {
     const fim = Number(alvo);
-    if (!Number.isFinite(fim) || reduzir) { setValor(fim || 0); return; }
-    const ini = anterior.current, t0 = performance.now();
+    if (!Number.isFinite(fim) || reduzir) {
+      setValor(fim || 0);
+      return;
+    }
+    const ini = anterior.current;
+    const t0 = performance.now();
     let raf;
     const passo = (t) => {
       const k = Math.min(1, (t - t0) / 900);
       setValor(Math.round(ini + (fim - ini) * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(passo); else anterior.current = fim;
+      if (k < 1) raf = requestAnimationFrame(passo);
+      else anterior.current = fim;
     };
     raf = requestAnimationFrame(passo);
     return () => cancelAnimationFrame(raf);
@@ -209,8 +388,13 @@ function Cartao({ icone, titulo, subtitulo, acao, children, destaque }) {
   return (
     <section className={`pf-card ${destaque ? "pf-destaque" : ""}`}>
       <div className="pf-card-top">
-        <div className="pf-card-ti"><span className="pf-chip-i"><Icone nome={icone} tamanho={19} /></span>
-          <div><h2>{titulo}</h2>{subtitulo && <small>{subtitulo}</small>}</div></div>
+        <div className="pf-card-ti">
+          <span className="pf-chip-i"><Icone nome={icone} tamanho={19} /></span>
+          <div>
+            <h2>{titulo}</h2>
+            {subtitulo && <small>{subtitulo}</small>}
+          </div>
+        </div>
         {acao}
       </div>
       {children}
@@ -218,29 +402,48 @@ function Cartao({ icone, titulo, subtitulo, acao, children, destaque }) {
   );
 }
 
-function AbaResumo({ pontos, irPara }) {
+function AbaResumo({ pontos, irPara, navegar }) {
   const nivel = calcularNivel(pontos);
   const essencia = [
     ["borboleta", "Transformação", "Assim como a borboleta, cada pessoa pode encontrar espaço para recomeçar."],
     ["vagalume", "Um ponto de luz", "O acolhimento pode iluminar momentos difíceis e lembrar que ninguém precisa enfrentar tudo sozinho."],
     ["camaleao", "Sem medo de julgamento", "Você não precisa esconder o que sente para fazer parte do Pulsan."],
   ];
+
   return (
     <>
       <Cartao icone="estrela" titulo="Sua jornada" subtitulo={`Nível ${nivel.atual.nome}`}>
         <div className="pf-bar"><span style={{ width: `${nivel.pct}%` }} /></div>
-        <p className="pf-txt">{nivel.proximo ? `Faltam ${nivel.falta} pontos para o nível ${nivel.proximo.nome}.` : "Você alcançou o nível mais alto. Obrigado por acolher."}</p>
+        <p className="pf-txt">
+          {nivel.proximo
+            ? `Faltam ${nivel.falta} pontos para o nível ${nivel.proximo.nome}.`
+            : "Você alcançou o nível mais alto. Obrigado por acolher."}
+        </p>
       </Cartao>
+
       <Cartao icone="coracao" titulo="A essência do Pulsan" subtitulo="Mais do que um perfil">
         <div className="pf-trio">
           {essencia.map(([i, t, d]) => (
-            <div className="pf-feat" key={t}><span className="pf-chip-i"><Icone nome={i} tamanho={22} /></span><strong>{t}</strong><p>{d}</p></div>
+            <div className="pf-feat" key={t}>
+              <span className="pf-chip-i"><Icone nome={i} tamanho={22} /></span>
+              <strong>{t}</strong>
+              <p>{d}</p>
+            </div>
           ))}
         </div>
       </Cartao>
+
       <Cartao destaque icone="trofeu" titulo="Seu impacto também importa">
-        <p className="pf-txt">Quando você acolhe alguém com respeito, ajuda a construir uma comunidade onde pedir ajuda e oferecer apoio fazem parte da mesma rede.</p>
-        <button type="button" className="pf-btn branco" onClick={() => irPara("premios")}><Icone nome="premio" tamanho={17} /> Ver benefícios e prêmios</button>
+        <p className="pf-txt">
+          Quando você acolhe alguém com respeito, ajuda a construir uma comunidade onde pedir ajuda e oferecer apoio fazem parte da mesma rede.
+        </p>
+        <button
+          type="button"
+          className="pf-btn branco"
+          onClick={() => (navegar ? navegar("premios") : irPara?.("premios"))}
+        >
+          <Icone nome="premio" tamanho={17} /> Ver benefícios e prêmios
+        </button>
       </Cartao>
     </>
   );
@@ -249,11 +452,31 @@ function AbaResumo({ pontos, irPara }) {
 function AbaConquistas({ quantidade, media, ajudas, selos }) {
   const m = Number(media) || 0;
   const conquistas = [
-    { icone: "trofeu", titulo: "Apoiador de confiança", desc: "10 avaliações com média 4,5 ou mais.", ok: selos.apoiador,
-      barras: [["Avaliações", Math.min(100, quantidade * 10), `${quantidade}/10`], ["Média", Math.min(100, (m / 4.5) * 100), `${media}/4,5`]] },
-    { icone: "coracao", titulo: "Primeira ajuda", desc: "Ajude pelo menos uma pessoa.", ok: ajudas >= 1, barras: [["Pessoas ajudadas", Math.min(100, ajudas * 100), `${ajudas}/1`]] },
-    { icone: "protecao", titulo: "Psicólogo parceiro", desc: "Selo concedido a profissionais parceiros.", ok: selos.psicologo },
+    {
+      icone: "trofeu",
+      titulo: "Apoiador de confiança",
+      desc: "10 avaliações com média 4,5 ou mais.",
+      ok: selos.apoiador,
+      barras: [
+        ["Avaliações", Math.min(100, quantidade * 10), `${quantidade}/10`],
+        ["Média", Math.min(100, (m / 4.5) * 100), `${media}/4,5`],
+      ],
+    },
+    {
+      icone: "coracao",
+      titulo: "Primeira ajuda",
+      desc: "Ajude pelo menos uma pessoa.",
+      ok: ajudas >= 1,
+      barras: [["Pessoas ajudadas", Math.min(100, ajudas * 100), `${ajudas}/1`]],
+    },
+    {
+      icone: "protecao",
+      titulo: "Psicólogo parceiro",
+      desc: "Selo concedido a profissionais parceiros verificados.",
+      ok: selos.psicologo,
+    },
   ];
+
   return (
     <Cartao icone="trofeu" titulo="Conquistas" subtitulo="Selos que mostram seu cuidado">
       <div className="pf-conq">
@@ -261,10 +484,15 @@ function AbaConquistas({ quantidade, media, ajudas, selos }) {
           <div key={c.titulo} className={`pf-conquista ${c.ok ? "ok" : ""}`}>
             <span className="pf-conq-i"><Icone nome={c.ok ? "check" : "cadeado"} tamanho={22} /></span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <strong>{c.titulo}</strong><p>{c.desc}</p>
-              {!c.ok && c.barras?.map(([r, p, t]) => (
-                <div key={r} className="pf-mini"><div className="pf-bar sm"><span style={{ width: `${p}%` }} /></div><small>{r}: {t}</small></div>
-              ))}
+              <strong>{c.titulo}</strong>
+              <p>{c.desc}</p>
+              {!c.ok &&
+                c.barras?.map(([r, p, t]) => (
+                  <div key={r} className="pf-mini">
+                    <div className="pf-bar sm"><span style={{ width: `${p}%` }} /></div>
+                    <small>{r}: {t}</small>
+                  </div>
+                ))}
             </div>
             <span className="pf-tag">{c.ok ? "Conquistado" : "Bloqueado"}</span>
           </div>
@@ -284,77 +512,277 @@ function AbaDados({ perfil, media, quantidade, editando, setEditando, aviso, set
 
   useEffect(() => {
     if (editando) {
-      setNovoNome(perfil.nome); setNovoEmail(perfil.email); setNovaFoto(perfil.foto);
-      setCampos({ nome: false, email: false, foto: false }); setErro("");
+      setNovoNome(perfil.nome);
+      setNovoEmail(perfil.email);
+      setNovaFoto(perfil.foto);
+      setCampos({ nome: false, email: false, foto: false });
+      setErro("");
     }
   }, [editando]); // eslint-disable-line
 
-  const estrelas = quantidade ? "★".repeat(Math.max(0, Math.min(5, Math.round(Number(media))))).padEnd(5, "☆") : "☆☆☆☆☆";
-  const selecionarCampo = (campo) => setCampos((atual) => ({ ...atual, [campo]: !atual[campo] }));
+  const estrelas = quantidade
+    ? "★".repeat(Math.max(0, Math.min(5, Math.round(Number(media))))).padEnd(5, "☆")
+    : "☆☆☆☆☆";
+
+  const selecionarCampo = (campo) =>
+    setCampos((atual) => ({ ...atual, [campo]: !atual[campo] }));
 
   function selecionarFoto(e) {
     const arquivo = e.target.files?.[0];
     if (!arquivo) return;
-    if (!arquivo.type.startsWith("image/")) { setErro("Escolha uma imagem válida."); return; }
-    if (arquivo.size > 3 * 1024 * 1024) { setErro("A imagem deve ter no máximo 3 MB."); return; }
+    if (!arquivo.type.startsWith("image/")) {
+      setErro("Escolha uma imagem válida.");
+      return;
+    }
+    if (arquivo.size > 3 * 1024 * 1024) {
+      setErro("A imagem deve ter no máximo 3 MB.");
+      return;
+    }
     const leitor = new FileReader();
-    leitor.onload = () => { setNovaFoto(String(leitor.result || "")); setErro(""); };
+    leitor.onload = () => {
+      setNovaFoto(String(leitor.result || ""));
+      setErro("");
+    };
     leitor.onerror = () => setErro("Não foi possível carregar a imagem.");
     leitor.readAsDataURL(arquivo);
   }
 
   async function salvar() {
-    if (!Object.values(campos).some(Boolean)) { setErro("Escolha pelo menos uma informação que deseja alterar."); return; }
-    const nomeLimpo = novoNome.trim(), emailLimpo = novoEmail.trim().toLowerCase();
-    if (campos.nome && !nomeLimpo) { setErro("Digite seu nome."); return; }
-    if (campos.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpo)) { setErro("Digite um e-mail válido."); return; }
+    if (salvando) return;
+    if (!Object.values(campos).some(Boolean)) {
+      setErro("Escolha pelo menos uma informação que deseja alterar.");
+      return;
+    }
+    const nomeLimpo = novoNome.trim();
+    const emailLimpo = novoEmail.trim().toLowerCase();
+    if (campos.nome && !nomeLimpo) {
+      setErro("Digite seu nome.");
+      return;
+    }
+    if (campos.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpo)) {
+      setErro("Digite um e-mail válido.");
+      return;
+    }
+
     try {
-      setSalvando(true); setErro(""); setAviso("");
+      setSalvando(true);
+      setErro("");
+      setAviso("");
       const extra = await perfil.salvar(nomeLimpo, emailLimpo, novaFoto, campos);
       setEditando(false);
       setAviso(`Perfil atualizado com sucesso!${extra}`);
     } catch (e) {
       console.error("Erro ao salvar perfil:", e);
       setErro(e?.message || "Não foi possível salvar as alterações.");
-    } finally { setSalvando(false); }
+    } finally {
+      setSalvando(false);
+    }
   }
 
-  const dados = [["Nome", perfil.nome], ["E-mail", perfil.email || "Não informado"], ["Tipo de perfil", perfil.tipoUsuario],
-    ["Reputação", media === "—" ? "Ainda sem avaliações" : `${media}/5 ${estrelas}`]];
-  const opcoes = [{ id: "nome", titulo: "Nome", descricao: "Altere como seu nome aparece no Pulsan." },
+  const dados = [
+    ["Nome", perfil.nome],
+    ["E-mail", perfil.email || "Não informado"],
+    ["Tipo de perfil", perfil.tipoUsuario],
+    [
+      "Reputação",
+      media === "—" ? "Ainda sem avaliações" : `${media}/5 ${estrelas}`,
+    ],
+  ];
+
+  const opcoes = [
+    { id: "nome", titulo: "Nome", descricao: "Altere como seu nome aparece no Pulsan." },
     { id: "email", titulo: "E-mail", descricao: "Atualize o endereço usado para entrar na sua conta." },
-    { id: "foto", titulo: "Foto do perfil", descricao: "Troque ou remova sua imagem." }];
+    { id: "foto", titulo: "Foto do perfil", descricao: "Troque ou remova sua imagem." },
+  ];
 
   return (
-    <Cartao icone="editar" titulo={editando ? "Editar meu perfil" : "Meus dados"} subtitulo={editando ? "Escolha somente as informações que deseja modificar." : "Informações da sua conta"}
-      acao={!editando && <button type="button" className="pf-btn suave" onClick={() => setEditando(true)}><Icone nome="editar" tamanho={16} /> Editar</button>}>
-      {aviso && !editando && <div className="pf-aviso ok" role="status">{aviso}</div>}
+    <Cartao
+      icone="editar"
+      titulo={editando ? "Editar meu perfil" : "Meus dados"}
+      subtitulo={
+        editando
+          ? "Escolha somente as informações que deseja modificar (minimização de dados — LGPD)."
+          : "Informações da sua conta"
+      }
+      acao={
+        !editando && (
+          <button
+            type="button"
+            className="pf-btn suave"
+            onClick={() => setEditando(true)}
+          >
+            <Icone nome="editar" tamanho={16} /> Editar
+          </button>
+        )
+      }
+    >
+      {aviso && !editando && (
+        <div className="pf-aviso ok" role="status">
+          {aviso}
+        </div>
+      )}
+
       {!editando ? (
-        <div className="pf-dados">{dados.map(([r, v]) => <div className="pf-dado" key={r}><small>{r}</small><span>{v}</span></div>)}</div>
+        <div className="pf-dados">
+          {dados.map(([r, v]) => (
+            <div className="pf-dado" key={r}>
+              <small>{r}</small>
+              <span>{v}</span>
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="pf-campos">
           <div className="pf-selecao-campos">
             <strong>O que você deseja editar?</strong>
-            <p style={{ margin: "5px 0 12px", color: "var(--mut)", fontSize: 13 }}>Marque uma ou mais opções. As informações não selecionadas serão mantidas como estão.</p>
+            <p style={{ margin: "5px 0 12px", color: "var(--mut)", fontSize: 13 }}>
+              Marque uma ou mais opções. As informações não selecionadas serão mantidas como estão.
+            </p>
             {opcoes.map((opcao) => (
-              <label key={opcao.id} className="pf-opcao-edicao" style={{ display: "flex", alignItems: "center", gap: 11, padding: 13, border: `1px solid ${campos[opcao.id] ? "#3a7dff" : "var(--line)"}`, borderRadius: 13, background: campos[opcao.id] ? "#3a7dff0d" : "var(--card)", cursor: "pointer", letterSpacing: 0 }}>
-                <input type="checkbox" checked={campos[opcao.id]} onChange={() => selecionarCampo(opcao.id)} style={{ width: 18, height: 18, minHeight: 18, margin: 0, accentColor: "#3a7dff" }} />
-                <span style={{ display: "grid", gap: 3 }}><strong style={{ color: "var(--ink)", fontSize: 14 }}>{opcao.titulo}</strong><small style={{ color: "var(--mut)", fontSize: 12, letterSpacing: 0 }}>{opcao.descricao}</small></span>
+              <label
+                key={opcao.id}
+                className="pf-opcao-edicao"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 11,
+                  padding: 13,
+                  border: `1px solid ${campos[opcao.id] ? "#3a7dff" : "var(--line)"}`,
+                  borderRadius: 13,
+                  background: campos[opcao.id] ? "#3a7dff0d" : "var(--card)",
+                  cursor: "pointer",
+                  letterSpacing: 0,
+                  marginBottom: 8,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={campos[opcao.id]}
+                  onChange={() => selecionarCampo(opcao.id)}
+                  style={{
+                    width: 18,
+                    height: 18,
+                    minHeight: 18,
+                    margin: 0,
+                    accentColor: "#3a7dff",
+                  }}
+                />
+                <span style={{ display: "grid", gap: 3 }}>
+                  <strong style={{ color: "var(--ink)", fontSize: 14 }}>
+                    {opcao.titulo}
+                  </strong>
+                  <small style={{ color: "var(--mut)", fontSize: 12, letterSpacing: 0 }}>
+                    {opcao.descricao}
+                  </small>
+                </span>
               </label>
             ))}
           </div>
-          {campos.nome && <label>NOME<input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Seu nome" maxLength={100} /></label>}
-          {campos.email && <><label>E-MAIL<input type="email" value={novoEmail} onChange={(e) => setNovoEmail(e.target.value)} placeholder="seu@email.com" maxLength={150} /></label><div className="pf-aviso"><Icone nome="cadeado" tamanho={15} /> A alteração do e-mail usa a autenticação do Supabase e poderá exigir confirmação no novo endereço.</div></>}
-          {campos.foto && <div className="pf-edit-foto">
-            <div className="pf-foto-grande">{novaFoto ? <img src={novaFoto} alt="Pré-visualização da foto" /> : <Icone nome="usuario" tamanho={48} />}</div>
-            <label className="pf-btn cheio"><Icone nome="imagem" tamanho={16} /> Escolher imagem<input type="file" accept="image/png,image/jpeg,image/webp" onChange={selecionarFoto} hidden /></label>
-            {novaFoto && <button type="button" className="pf-link" onClick={() => setNovaFoto("")}>Remover imagem</button>}
-            <small style={{ color: "var(--mut)" }}>PNG, JPG ou WEBP. Tamanho máximo: 3 MB.</small>
-          </div>}
-          {erro && <div className="pf-aviso erro" role="alert">{erro}</div>}
+
+          {campos.nome && (
+            <label>
+              NOME
+              <input
+                value={novoNome}
+                onChange={(e) => setNovoNome(e.target.value)}
+                placeholder="Seu nome"
+                maxLength={100}
+                disabled={salvando}
+              />
+            </label>
+          )}
+
+          {campos.email && (
+            <>
+              <label>
+                E-MAIL
+                <input
+                  type="email"
+                  value={novoEmail}
+                  onChange={(e) => setNovoEmail(e.target.value)}
+                  placeholder="seu@email.com"
+                  maxLength={150}
+                  disabled={salvando}
+                />
+              </label>
+              <div className="pf-aviso">
+                <Icone nome="cadeado" tamanho={15} />
+                <span>
+                  A alteração do e-mail usa a autenticação do Supabase e poderá exigir confirmação no novo endereço.
+                </span>
+              </div>
+            </>
+          )}
+
+          {campos.foto && (
+            <div className="pf-edit-foto">
+              <div className="pf-foto-grande">
+                {novaFoto ? (
+                  <img src={novaFoto} alt="Pré-visualização da foto" />
+                ) : (
+                  <Icone nome="usuario" tamanho={48} />
+                )}
+              </div>
+              <div className="pf-campos">
+                <label className="pf-btn cheio">
+                  <Icone nome="imagem" tamanho={16} /> Escolher imagem
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={selecionarFoto}
+                    hidden
+                    disabled={salvando}
+                  />
+                </label>
+                {novaFoto && (
+                  <button
+                    type="button"
+                    className="pf-link"
+                    onClick={() => setNovaFoto("")}
+                    disabled={salvando}
+                  >
+                    Remover imagem
+                  </button>
+                )}
+                <small style={{ color: "var(--mut)" }}>
+                  PNG, JPG ou WEBP. Tamanho máximo: 3 MB.
+                </small>
+              </div>
+            </div>
+          )}
+
+          {erro && (
+            <div className="pf-aviso erro" role="alert">
+              {erro}
+            </div>
+          )}
+
           <div className="pf-linha">
-            <button type="button" className="pf-btn suave" onClick={() => { setEditando(false); setErro(""); }} disabled={salvando}>Cancelar</button>
-            <button type="button" className="pf-btn cheio" onClick={salvar} disabled={salvando || !Object.values(campos).some(Boolean)}>{salvando ? "Salvando..." : <><Icone nome="salvar" tamanho={16} /> Salvar alterações</>}</button>
+            <button
+              type="button"
+              className="pf-btn suave"
+              onClick={() => {
+                setEditando(false);
+                setErro("");
+              }}
+              disabled={salvando}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="pf-btn cheio"
+              onClick={salvar}
+              disabled={salvando || !Object.values(campos).some(Boolean)}
+            >
+              {salvando ? (
+                "Salvando..."
+              ) : (
+                <>
+                  <Icone nome="salvar" tamanho={16} /> Salvar alterações
+                </>
+              )}
+            </button>
           </div>
         </div>
       )}
@@ -362,35 +790,104 @@ function AbaDados({ perfil, media, quantidade, editando, setEditando, aviso, set
   );
 }
 
-function AbaSeguranca({ irPara }) {
+function AbaSeguranca({ irPara, navegar }) {
+  const [avisoLgpd, setAvisoLgpd] = useState("");
   const itens = [
-    ["cadeado", "Privacidade", "Seus dados são tratados de forma protegida."],
-    ["escudo", "Proteção", "Você pode conversar sem precisar expor sua identidade."],
+    ["cadeado", "Privacidade (LGPD)", "Seus dados seguem os princípios da Lei nº 13.709/2018, com coleta mínima e proteção da conta."],
+    ["escudo", "Proteção na comunidade", "Você pode interagir nos espaços de apoio sem expor sua identidade a outros usuários."],
   ];
+
   return (
-    <Cartao icone="cadeado" titulo="Segurança e privacidade" subtitulo="Seu espaço deve continuar sendo seguro.">
-      <div className="pf-trio">
-        {itens.map(([i, t, d]) => <div className="pf-feat" key={t}><span className="pf-chip-i"><Icone nome={i} tamanho={22} /></span><strong>{t}</strong><p>{d}</p></div>)}
-        <button type="button" className="pf-feat clicavel" onClick={() => irPara("acessibilidade")}>
-          <span className="pf-chip-i"><Icone nome="acessibilidade" tamanho={22} /></span><strong>Acessibilidade</strong>
-          <p>Personalize o Pulsan para ficar mais confortável para você.</p>
-        </button>
-      </div>
-    </Cartao>
+    <>
+      <Cartao icone="cadeado" titulo="Segurança e privacidade" subtitulo="Seu espaço deve continuar sendo seguro.">
+        <div className="pf-trio">
+          {itens.map(([i, t, d]) => (
+            <div className="pf-feat" key={t}>
+              <span className="pf-chip-i"><Icone nome={i} tamanho={22} /></span>
+              <strong>{t}</strong>
+              <p>{d}</p>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="pf-feat clicavel"
+            onClick={() => (navegar ? navegar("acessibilidade") : irPara?.("acessibilidade"))}
+          >
+            <span className="pf-chip-i"><Icone nome="acessibilidade" tamanho={22} /></span>
+            <strong>Acessibilidade</strong>
+            <p>Personalize o Pulsan para ficar mais confortável para você.</p>
+          </button>
+        </div>
+      </Cartao>
+
+      <Cartao
+        icone="protecao"
+        titulo="Direitos do titular (LGPD / ECA)"
+        subtitulo="Transparência e controle sobre seus dados pessoais"
+      >
+        <p className="pf-txt">
+          Nos termos do Art. 18 da LGPD (Lei nº 13.709/2018) e das diretrizes de proteção de crianças e adolescentes (ECA — Lei nº 8.069/1990, quando aplicável), você pode revisar ou atualizar seus dados na aba <strong>Meus dados</strong> ou solicitar correção, anonimização, revogação de consentimento ou eliminação de dados pelo canal oficial do Pulsan.
+        </p>
+        {avisoLgpd && (
+          <div className="pf-aviso ok" role="status" style={{ marginTop: 12 }}>
+            {avisoLgpd}
+          </div>
+        )}
+        <div className="pf-linha" style={{ marginTop: 14, justifyContent: "flex-start" }}>
+          <button
+            type="button"
+            className="pf-btn suave"
+            onClick={() =>
+              setAvisoLgpd(
+                "Para exercer direitos previstos na LGPD (acesso, correção, anonimização, exportação ou eliminação) ou tratar de proteção de menores/responsáveis, utilize o canal oficial de suporte ou administração do Pulsan."
+              )
+            }
+          >
+            <Icone nome="escudo" tamanho={16} /> Como exercer direitos LGPD
+          </button>
+        </div>
+      </Cartao>
+    </>
   );
 }
 
 function AbaAparencia({ escuro, alterarTema }) {
-  const escolher = (valor) => { if (typeof alterarTema === "function" && (valor === "escuro") !== escuro) alterarTema(valor); };
+  const escolher = (valor) => {
+    if (typeof alterarTema === "function" && (valor === "escuro") !== escuro) {
+      alterarTema(valor);
+    }
+  };
+
   return (
-    <Cartao icone={escuro ? "lua" : "sol"} titulo="Aparência do Pulsan" subtitulo={escuro ? "Você está usando o modo escuro." : "Você está usando o modo claro."}>
+    <Cartao
+      icone={escuro ? "lua" : "sol"}
+      titulo="Aparência do Pulsan"
+      subtitulo={escuro ? "Você está usando o modo escuro." : "Você está usando o modo claro."}
+    >
       <div className="pf-temas" role="radiogroup" aria-label="Tema">
-        {[["claro", "Claro", "sol"], ["escuro", "Escuro", "lua"]].map(([v, n, i]) => {
+        {[
+          ["claro", "Claro", "sol"],
+          ["escuro", "Escuro", "lua"],
+        ].map(([v, n, i]) => {
           const ativo = (v === "escuro") === escuro;
           return (
-            <button key={v} type="button" role="radio" aria-checked={ativo} className={`pf-tema ${v} ${ativo ? "ativo" : ""}`} onClick={() => escolher(v)}>
-              <span className="pf-previa"><i /><i /><i /></span>
-              <span className="pf-tema-n"><Icone nome={i} tamanho={17} /> {n}{ativo && <Icone nome="check" tamanho={16} />}</span>
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={ativo}
+              className={`pf-tema ${v} ${ativo ? "ativo" : ""}`}
+              onClick={() => escolher(v)}
+            >
+              <span className="pf-previa">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="pf-tema-n">
+                <Icone nome={i} tamanho={17} /> {n}
+                {ativo && <Icone nome="check" tamanho={16} />}
+              </span>
             </button>
           );
         })}
@@ -399,30 +896,311 @@ function AbaAparencia({ escuro, alterarTema }) {
   );
 }
 
-function BarraNavegacao({ irPara }) {
-  const itens = [["solicitacoes", "Conversas", "conversa"], ["ajudar", "Ajudar", "coracao"], [null, "Perfil", "usuario"]];
+function BarraNavegacao({ navegar }) {
+  const itens = [
+    ["solicitacoes", "Conversas", "conversa"],
+    ["solicitar-ajuda", "Ajudar", "coracao"],
+    [null, "Perfil", "usuario"],
+  ];
+
   return (
     <nav className="pf-nav" aria-label="Navegação">
       {itens.map(([id, n, i]) => (
-        <button key={n} type="button" className={!id ? "ativo" : ""} aria-current={!id ? "page" : undefined} onClick={() => id && irPara(id)}>
-          <Icone nome={i} tamanho={23} /><span>{n}</span>
+        <button
+          key={n}
+          type="button"
+          className={!id ? "ativo" : ""}
+          aria-current={!id ? "page" : undefined}
+          onClick={() => id && navegar(id)}
+        >
+          <Icone nome={i} tamanho={23} />
+          <span>{n}</span>
         </button>
       ))}
     </nav>
   );
 }
 
+/* ═════════ COMPONENTE PRINCIPAL ═════════ */
+function Perfil({ irPara, tema, alterarTema, acessibilidade, sairDaConta }) {
+  const [abaAtiva, setAbaAtiva] = useState("resumo");
+  const [editando, setEditando] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const [navegando, setNavegando] = useState(false);
+  const [saindo, setSaindo] = useState(false);
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+
+  const perfil = usePerfil();
+  const { quantidade, media, ajudas, pontos } = useEstatisticas();
+  const nivel = calcularNivel(pontos);
+
+  const escuro =
+    tema === "escuro" ||
+    (typeof document !== "undefined" &&
+      document.documentElement.getAttribute("data-theme") === "escuro");
+
+  const reduzir =
+    Boolean(acessibilidade?.reduzirAnimacoes) ||
+    (typeof document !== "undefined" &&
+      document.documentElement.getAttribute("data-reduzir-animacoes") === "true");
+
+  const selos = {
+    apoiador: quantidade >= 10 && Number(media) >= 4.5,
+    psicologo: perfil.verificadoPsicologo,
+  };
+
+  function navegar(destino) {
+    if (!destino || navegando || saindo || typeof irPara !== "function") return;
+    setNavegando(true);
+    irPara(destino);
+    setTimeout(() => setNavegando(false), 300);
+  }
+
+  async function encerrarSessao() {
+    if (saindo || navegando) return;
+    setSaindo(true);
+    setAviso("");
+    try {
+      if (typeof sairDaConta === "function") {
+        await sairDaConta();
+      } else if (supabase?.auth) {
+        await supabase.auth.signOut({ scope: "local" }).catch(() => supabase.auth.signOut());
+      }
+      limparSessaoLocal();
+      setConfirmarSaida(false);
+      if (typeof irPara === "function") {
+        irPara("inicio");
+      }
+    } catch (e) {
+      console.error("Erro ao sair da conta:", e);
+      setAviso("Não foi possível encerrar a sessão agora. Tente novamente.");
+    } finally {
+      setSaindo(false);
+    }
+  }
+
+  const raio = 66;
+  const circunferencia = 2 * Math.PI * raio;
+  const offset = circunferencia - (nivel.pct / 100) * circunferencia;
+
+  return (
+    <main className="pf" data-tema={escuro ? "escuro" : "claro"}>
+      <style>{CSS}</style>
+
+      <header className="pf-head">
+        <div className="pf-head-in">
+          <div className="pf-head-brand">
+            <img src="/logo.png" alt="Logo Pulsan" />
+            <div>
+              <strong>PULSAN</strong>
+              <small>Seu espaço de acolhimento e cuidado</small>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="pf-btn sair pf-sair-topo"
+            onClick={() => setConfirmarSaida(true)}
+            disabled={saindo || navegando}
+          >
+            <Icone nome="sair" tamanho={16} />
+            <span>{saindo ? "Saindo..." : "Sair da conta"}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className="pf-main">
+        {aviso && abaAtiva !== "dados" && (
+          <div className="pf-aviso ok" role="status" style={{ marginBottom: 16 }}>
+            {aviso}
+          </div>
+        )}
+
+        <section className="pf-hero">
+          <div className="pf-banner">
+            <svg viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true">
+              <path
+                d="M0,64 C240,120 480,8 720,64 C960,120 1080,24 1200,56 L1200,120 L0,120 Z"
+                fill="#FFFFFF"
+              />
+            </svg>
+          </div>
+
+          <div className="pf-hero-body">
+            <div className="pf-avatar">
+              <svg className="ring" width="148" height="148" viewBox="0 0 148 148" aria-hidden="true">
+                <circle
+                  cx="74"
+                  cy="74"
+                  r={raio}
+                  fill="none"
+                  stroke="rgba(58, 125, 255, 0.16)"
+                  strokeWidth="7"
+                />
+                <circle
+                  cx="74"
+                  cy="74"
+                  r={raio}
+                  fill="none"
+                  stroke="#3A7DFF"
+                  strokeWidth="7"
+                  strokeLinecap="round"
+                  strokeDasharray={circunferencia}
+                  strokeDashoffset={offset}
+                />
+              </svg>
+
+              <div className="pf-foto">
+                {perfil.foto ? (
+                  <img src={perfil.foto} alt={`Foto de ${perfil.nome}`} />
+                ) : (
+                  <Icone nome="usuario" tamanho={54} />
+                )}
+              </div>
+
+              <span className="pf-nivel">{nivel.atual.nome}</span>
+            </div>
+
+            <div className="pf-info">
+              <h1>{perfil.nome}</h1>
+              <p>{perfil.tipoUsuario}</p>
+
+              <div className="pf-selos">
+                {selos.apoiador && (
+                  <span className="pf-selo">
+                    <Icone nome="trofeu" tamanho={14} /> Apoiador de confiança
+                  </span>
+                )}
+                {selos.psicologo && (
+                  <span className="pf-selo">
+                    <Icone nome="protecao" tamanho={14} /> Psicólogo parceiro
+                  </span>
+                )}
+                <span className="pf-selo">
+                  <Icone nome="cadeado" tamanho={14} /> LGPD protegida
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="pf-stats" aria-label="Resumo de atividade">
+          <Estatistica icone="estrela" valor={pontos} rotulo="Pontos" reduzir={reduzir} />
+          <Estatistica icone="coracao" valor={ajudas} rotulo="Ajudas" reduzir={reduzir} />
+          <Estatistica icone="conversa" valor={quantidade} rotulo="Avaliações" reduzir={reduzir} />
+          <Estatistica icone="trofeu" valor={media} rotulo="Média" reduzir={reduzir} />
+        </section>
+
+        <div className="pf-tabs" role="tablist" aria-label="Seções do perfil">
+          {ABAS.map(([id, rotulo, icone]) => {
+            const selecionada = abaAtiva === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={selecionada}
+                className="pf-tab"
+                onClick={() => {
+                  setAbaAtiva(id);
+                  if (id !== "dados") setEditando(false);
+                }}
+              >
+                <Icone nome={icone} tamanho={17} />
+                <span>{rotulo}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pf-panel" role="tabpanel">
+          {abaAtiva === "resumo" && (
+            <AbaResumo pontos={pontos} irPara={irPara} navegar={navegar} />
+          )}
+          {abaAtiva === "conquistas" && (
+            <AbaConquistas
+              quantidade={quantidade}
+              media={media}
+              ajudas={ajudas}
+              selos={selos}
+            />
+          )}
+          {abaAtiva === "dados" && (
+            <AbaDados
+              perfil={perfil}
+              media={media}
+              quantidade={quantidade}
+              editando={editando}
+              setEditando={setEditando}
+              aviso={aviso}
+              setAviso={setAviso}
+            />
+          )}
+          {abaAtiva === "seguranca" && (
+            <AbaSeguranca
+              irPara={irPara}
+              navegar={navegar}
+            />
+          )}
+          {abaAtiva === "aparencia" && (
+            <AbaAparencia escuro={escuro} alterarTema={alterarTema} />
+          )}
+        </div>
+      </div>
+
+      {confirmarSaida && (
+        <div
+          className="pf-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pf-modal-sair-titulo"
+        >
+          <div className="pf-modal">
+            <h2 id="pf-modal-sair-titulo">Sair da conta?</h2>
+            <p className="pf-txt">
+              Sua sessão atual será encerrada neste dispositivo e os dados locais de sessão serão removidos. Conforme a LGPD, sair da conta não exclui automaticamente seus registros vinculados; para solicitar exclusão ou revisão de dados, use o canal oficial do Pulsan.
+            </p>
+            <div className="pf-linha" style={{ marginTop: 18 }}>
+              <button
+                type="button"
+                className="pf-btn suave"
+                onClick={() => setConfirmarSaida(false)}
+                disabled={saindo}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="pf-btn sair"
+                onClick={encerrarSessao}
+                disabled={saindo}
+              >
+                <Icone nome="sair" tamanho={16} />
+                {saindo ? "Saindo..." : "Confirmar saída"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <BarraNavegacao navegar={navegar} />
+    </main>
+  );
+}
+
 /* ═════════ ESTILOS ═════════ */
 const CSS = `
-.pf{--bg:#f4f8ff;--card:#fff;--soft:#eaf3ff;--ink:#102d50;--mut:#61758f;--line:#d8e6f5;--az:#3a7dff;--az2:#2563d9;--ok:#2e9d68;--sh:0 14px 40px #0f2d5b12;min-height:100vh;padding-bottom:110px;background:radial-gradient(900px 420px at 8% -5%,#a8c7ff55,transparent 70%),radial-gradient(700px 400px at 96% 10%,#3a7dff14,transparent 70%),var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+.pf{--bg:#f4f8ff;--card:#fff;--soft:#eaf3ff;--ink:#102d50;--mut:#61758f;--line:#d8e6f5;--az:#3a7dff;--az2:#2563d9;--ok:#2e9d68;--sh:0 14px 40px #0f2d5b12;min-height:100vh;padding-bottom:110px;background:radial-gradient(900px 420px at 8% -5%,#a8c7ff55,transparent 70%),radial-gradient(700px 400px at 96% 10%,#3a7dff14,transparent 70%),var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .pf[data-tema="escuro"]{--bg:#071a31;--card:#0f2d5b;--soft:#15365f;--ink:#f4f8ff;--mut:#b8cbe3;--line:#274a73;--sh:0 14px 40px #00000040;background:radial-gradient(900px 420px at 8% -5%,#3a7dff26,transparent 70%),var(--bg)}
 .pf *{box-sizing:border-box}
 .pf-head{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--card) 86%,transparent);border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}
 .pf-head-in,.pf-main{width:min(1000px,calc(100% - 32px));margin:0 auto}
-.pf-head-in{min-height:72px;display:flex;align-items:center;gap:12px}
-.pf-head img{width:44px;height:44px;object-fit:contain}
+.pf-head-in{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pf-head-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.pf-head img{width:44px;height:44px;object-fit:contain;flex:none}
 .pf-head strong{display:block;font-size:20px;font-weight:900;letter-spacing:.18em}
-.pf-head small{color:var(--mut);font-size:12px}
+.pf-head small{color:var(--mut);font-size:12px;display:block}
+.pf-sair-topo{padding:10px 14px;font-size:13px;flex:none}
 .pf-main{padding:24px 0}
 .pf-hero{position:relative;background:var(--card);border:1px solid var(--line);border-radius:28px;box-shadow:var(--sh);overflow:hidden}
 .pf-banner{height:128px;background:linear-gradient(120deg,#3a7dff,#1d4fb8 60%,#0f2d5b);position:relative;overflow:hidden}
@@ -483,12 +1261,12 @@ const CSS = `
 .pf-dado small{display:block;font-weight:800;letter-spacing:.05em;text-transform:uppercase;font-size:10px}
 .pf-dado span{display:block;margin-top:5px;font-size:15px;overflow-wrap:anywhere}
 .pf-edit{display:grid;grid-template-columns:180px 1fr;gap:22px;align-items:start}
-.pf-edit-foto{display:grid;gap:10px;justify-items:center}
-.pf-foto-grande{width:140px;height:140px;border-radius:36px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,#eaf3ff,#a8c7ff);color:var(--az)}
+.pf-edit-foto{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.pf-foto-grande{width:112px;height:112px;border-radius:28px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(135deg,#eaf3ff,#a8c7ff);color:var(--az);flex:none}
 .pf-foto-grande img{width:100%;height:100%;object-fit:cover}
 .pf-campos{display:grid;gap:14px}
 .pf-campos label{font-size:11px;font-weight:800;color:var(--mut);letter-spacing:.05em}
-.pf-campos input{display:block;width:100%;margin-top:6px;min-height:46px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;outline:0}
+.pf-campos input[type="text"],.pf-campos input[type="email"],.pf-campos input:not([type]){display:block;width:100%;margin-top:6px;min-height:46px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;outline:0}
 .pf-campos input:focus{border-color:var(--az);box-shadow:0 0 0 4px #3a7dff22}
 .pf-aviso{display:flex;gap:8px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--soft);color:var(--mut);font-size:12px;line-height:1.5}
 .pf-aviso.ok{margin-bottom:14px;background:color-mix(in srgb,var(--ok) 14%,var(--card));color:var(--ink)}
@@ -497,133 +1275,36 @@ const CSS = `
 .pf-linha{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
 .pf-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:13px;padding:12px 18px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;transition:transform .15s,box-shadow .15s,opacity .15s}
 .pf-btn:hover:not(:disabled){transform:translateY(-2px)}
-.pf-btn:disabled{opacity:.6;cursor:wait}
+.pf-btn:disabled{opacity:.6;cursor:not-allowed}
 .pf-btn.cheio{background:var(--az);color:#fff;box-shadow:0 10px 22px #3a7dff40}
 .pf-btn.suave{background:var(--soft);color:var(--ink);border-color:var(--line)}
 .pf-btn.branco{background:#fff;color:#245aa8;margin-top:16px}
-.pf-link{border:0;background:transparent;color:var(--mut);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline}
+.pf-btn.sair{background:#ffe9ec;color:#9e2a3b;border-color:#f3c4cb}
+.pf[data-tema="escuro"] .pf-btn.sair{background:#3b2028;color:#ffb8c3;border-color:#693442}
+.pf-link{border:0;background:transparent;color:var(--mut);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0;text-align:left}
 .pf-temas{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
-.pf-tema{display:grid;gap:12px;padding:14px;border-radius:20px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer;transition:transform .2s,border-color .2s}
-.pf-tema:hover{transform:translateY(-3px)}
-.pf-tema.ativo{border-color:var(--az);box-shadow:0 0 0 4px #3a7dff22}
-.pf-previa{display:grid;gap:6px;padding:14px;border-radius:14px;border:1px solid #0001}
-.pf-tema.claro .pf-previa{background:#f4f8ff}.pf-tema.escuro .pf-previa{background:#071a31}
-.pf-previa i{display:block;height:10px;border-radius:6px}
-.pf-tema.claro .pf-previa i{background:#d8e6f5}.pf-tema.escuro .pf-previa i{background:#274a73}
-.pf-previa i:first-child{width:60%;background:#3a7dff!important}
+.pf-tema{display:grid;gap:12px;padding:14px;border-radius:20px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer;text-align:left;transition:border-color .2s,transform .2s}
+.pf-tema:hover{transform:translateY(-2px)}
+.pf-tema.ativo{border-color:var(--az)}
+.pf-previa{display:grid;gap:6px;padding:12px;border-radius:14px}
+.pf-tema.claro .pf-previa{background:#f4f8ff;border:1px solid #d8e6f5}
+.pf-tema.escuro .pf-previa{background:#081b35;border:1px solid #274a73}
+.pf-previa i{display:block;height:8px;border-radius:999px;background:#3a7dff44}
+.pf-previa i:first-child{width:55%;background:#3a7dff}
+.pf-previa i:last-child{width:75%}
 .pf-tema-n{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}
-.pf-tema-n svg:last-child{margin-left:auto;color:var(--az)}
-.pf-sair{width:100%;margin-top:22px;padding:14px;border-radius:16px;border:1px solid #e8cdd4;background:#fff8fa;color:#b64a4a;font:inherit;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
-.pf[data-tema="escuro"] .pf-sair{background:#2a1b25;border-color:#613743}
-.pf-nav{position:fixed;z-index:50;left:0;right:0;bottom:0;height:76px;display:flex;align-items:center;justify-content:center;gap:clamp(24px,10vw,80px);background:color-mix(in srgb,var(--card) 94%,transparent);border-top:1px solid var(--line);backdrop-filter:blur(12px)}
-.pf-nav button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:72px;border:0;background:transparent;color:var(--mut);font:inherit;font-size:12px;cursor:pointer}
-.pf-nav .ativo{color:var(--az);font-weight:900}
-.pf button:focus-visible,.pf input:focus-visible{outline:3px solid #3a7dff66;outline-offset:2px}
-.pf.pf-contraste{filter:contrast(1.08)}
-.pf.pf-botoes .pf-btn,.pf.pf-botoes .pf-tab{padding:15px 20px}
-@media(max-width:760px){.pf-stats{grid-template-columns:repeat(2,1fr)}.pf-trio,.pf-dados,.pf-edit{grid-template-columns:1fr}.pf-hero-body{justify-content:center;text-align:center}.pf-info{padding-top:6px}.pf-selos{justify-content:center}.pf-temas{grid-template-columns:1fr 1fr}}
-@media(prefers-reduced-motion:reduce){.pf *{animation:none!important;transition:none!important}}
-`;
-
-/* ═════════ TELA ═════════ */
-function Perfil({ irPara, tema = "claro", alterarTema, acessibilidade = {}, alterarAcessibilidade, sairDaConta }) {
-  const escuro = tema === "escuro";
-  const reduzir = acessibilidade?.reduzirAnimacoes === true;
-  const perfil = usePerfil();
-  const { quantidade, media, ajudas, pontos } = useEstatisticas();
-
-  const [aba, setAba] = useState("resumo");
-  const [editando, setEditando] = useState(false);
-  const [aviso, setAviso] = useState("");
-
-  const selos = {
-    apoiador: quantidade >= 10 && Number(media) >= 4.5,
-    psicologo: localStorage.getItem("pulsanPsicologoParceiro") === "true",
-  };
-  const nivel = calcularNivel(pontos);
-  const R = 70, C = 2 * Math.PI * R;
-
-  function iniciarEdicao() { setAviso(""); setAba("dados"); setEditando(true); }
-
-  function sair() {
-    if (!window.confirm("Deseja realmente sair da sua conta?")) return;
-    if (typeof sairDaConta === "function") sairDaConta();
-    else if (typeof irPara === "function") irPara("inicio");
-  }
-
-  const classes = ["pf", acessibilidade?.altoContraste ? "pf-contraste" : "", acessibilidade?.botoesMaiores ? "pf-botoes" : ""].join(" ");
-
-  return (
-    <div className={classes} data-tema={escuro ? "escuro" : "claro"} style={{ fontSize: acessibilidade?.textoMaior ? 18 : 16 }}>
-      <style>{CSS}</style>
-
-      <header className="pf-head">
-        <div className="pf-head-in">
-          <img src="/logo.png" alt="Logo Pulsan" />
-          <div><strong>PULSAN</strong><small>Seu espaço de acolhimento</small></div>
-        </div>
-      </header>
-
-      <main className="pf-main">
-        <section className="pf-hero">
-          <div className="pf-banner" aria-hidden="true">
-            <svg viewBox="0 0 600 60" preserveAspectRatio="none"><path d="M0 32H190l12-10 12 10 12-28 16 54 14-36 10 10H600" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </div>
-          <div className="pf-hero-body">
-            <div className="pf-avatar">
-              <svg className="ring" viewBox="0 0 148 148" aria-hidden="true">
-                <circle cx="74" cy="74" r={R} fill="none" stroke="var(--line)" strokeWidth="6" />
-                <circle cx="74" cy="74" r={R} fill="none" stroke="#3a7dff" strokeWidth="6" strokeLinecap="round"
-                  strokeDasharray={`${(nivel.pct / 100) * C} ${C}`} style={{ transition: reduzir ? "none" : "stroke-dasharray 1s ease" }} />
-              </svg>
-              <div className="pf-foto">{perfil.foto ? <img src={perfil.foto} alt="Foto do perfil" /> : <Icone nome="usuario" tamanho={52} />}</div>
-              <span className="pf-nivel">Nível {nivel.atual.nome}</span>
-            </div>
-
-            <div className="pf-info">
-              <h1>{perfil.nome}</h1>
-              <p>{perfil.tipoUsuario}</p>
-              <div className="pf-selos">
-                <span className="pf-selo"><Icone nome="borboleta" tamanho={15} /> Meu espaço Pulsan</span>
-                {selos.psicologo && <span className="pf-selo"><Icone nome="protecao" tamanho={15} /> Psicólogo parceiro</span>}
-                {selos.apoiador && <span className="pf-selo"><Icone nome="trofeu" tamanho={15} /> Apoiador de confiança</span>}
-              </div>
-            </div>
-
-            <button type="button" className="pf-btn cheio" onClick={iniciarEdicao}><Icone nome="editar" tamanho={17} /> Editar meu perfil</button>
-          </div>
-        </section>
-
-        <div className="pf-stats">
-          <Estatistica icone="conversa" valor={quantidade} rotulo="Avaliações recebidas" reduzir={reduzir} />
-          <Estatistica icone="coracao" valor={ajudas} rotulo="Pessoas ajudadas" reduzir={reduzir} />
-          <Estatistica icone="estrela" valor={media} rotulo="Média das avaliações" reduzir={reduzir} />
-          <Estatistica icone="trofeu" valor={pontos} rotulo="Pontos acumulados" reduzir={reduzir} />
-        </div>
-
-        <div className="pf-tabs" role="tablist" aria-label="Seções do perfil">
-          {ABAS.map(([id, nome, icone]) => (
-            <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={aba === id} aria-controls="pf-painel" className="pf-tab"
-              onClick={() => { setAba(id); if (id !== "dados") setEditando(false); }}>
-              <Icone nome={icone} tamanho={17} />{nome}
-            </button>
-          ))}
-        </div>
-
-        <div className="pf-panel" key={aba} id="pf-painel" role="tabpanel" aria-labelledby={`tab-${aba}`}>
-          {aba === "resumo" && <AbaResumo pontos={pontos} irPara={irPara} />}
-          {aba === "conquistas" && <AbaConquistas quantidade={quantidade} media={media} ajudas={ajudas} selos={selos} />}
-          {aba === "dados" && <AbaDados perfil={perfil} media={media} quantidade={quantidade} editando={editando} setEditando={setEditando} aviso={aviso} setAviso={setAviso} />}
-          {aba === "seguranca" && <AbaSeguranca irPara={irPara} />}
-          {aba === "aparencia" && <AbaAparencia escuro={escuro} alterarTema={alterarTema} />}
-        </div>
-
-        <button type="button" className="pf-sair" onClick={sair}><Icone nome="sair" tamanho={18} /> Sair da conta</button>
-      </main>
-
-      <BarraNavegacao irPara={irPara} />
-    </div>
-  );
+.pf-modal-backdrop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:#071a3180;backdrop-filter:blur(4px)}
+.pf-modal{width:min(440px,100%);background:var(--card);border:1px solid var(--line);border-radius:24px;padding:24px;box-shadow:var(--sh)}
+.pf-modal h2{margin:0;font-size:20px}
+.pf-nav{position:fixed;bottom:0;left:0;right:0;z-index:25;display:grid;grid-template-columns:repeat(3,1fr);background:color-mix(in srgb,var(--card) 92%,transparent);border-top:1px solid var(--line);backdrop-filter:blur(12px);padding:6px 8px}
+.pf-nav button{display:grid;justify-items:center;gap:3px;border:0;background:transparent;color:var(--mut);font:inherit;font-size:11px;font-weight:700;padding:6px;cursor:pointer;border-radius:12px}
+.pf-nav button.ativo{color:var(--az);background:var(--soft)}
+@media (max-width:720px){
+  .pf-head small{display:none}
+  .pf-stats{grid-template-columns:repeat(2,1fr)}
+  .pf-trio,.pf-dados,.pf-temas{grid-template-columns:1fr}
+  .pf-info{padding-top:12px}
 }
+`;
 
 export default Perfil;

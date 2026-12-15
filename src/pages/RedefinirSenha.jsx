@@ -1,147 +1,94 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
-const validacoesRecuperacao = new Map();
-
-function validarUmaVez(chave, executar) {
-  if (!validacoesRecuperacao.has(chave)) {
-    const promessa = Promise.resolve()
-      .then(executar)
-      .catch((erro) => {
-        validacoesRecuperacao.delete(chave);
-        throw erro;
-      });
-    validacoesRecuperacao.set(chave, promessa);
-  }
-  return validacoesRecuperacao.get(chave);
+function validarSenhaForte(senha) {
+  return (
+    senha.length >= 8 &&
+    /[A-Z]/.test(senha) &&
+    /[a-z]/.test(senha) &&
+    /\d/.test(senha) &&
+    /[^A-Za-z0-9]/.test(senha)
+  );
 }
 
 function RedefinirSenha({ irPara }) {
-  const [senha, setSenha] = useState("");
+  const [novaSenha, setNovaSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
-  const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false);
-  const [carregando, setCarregando] = useState(true);
+  const [preparandoSessao, setPreparandoSessao] = useState(true);
+  const [sessaoValida, setSessaoValida] = useState(false);
   const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState("");
-  const [pronto, setPronto] = useState(false);
+  const [mensagemErro, setMensagemErro] = useState("");
+  const [sucesso, setSucesso] = useState(false);
 
   useEffect(() => {
     let ativo = true;
 
     async function prepararRecuperacao() {
-      try {
-        const parametros = new URLSearchParams(window.location.search);
-        const hash = new URLSearchParams(
-          window.location.hash.replace(/^#/, "")
-        );
+      setPreparandoSessao(true);
+      setMensagemErro("");
 
-        const erroRetorno =
-          parametros.get("error_description") ||
+      if (!supabase?.auth) {
+        if (ativo) {
+          setMensagemErro("Serviço de autenticação indisponível no momento. Verifique a configuração do Supabase.");
+          setSessaoValida(false);
+          setPreparandoSessao(false);
+        }
+        return;
+      }
+
+      try {
+        const busca = new URLSearchParams(window.location.search);
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+
+        const erroUrl =
+          busca.get("error_description") ||
+          busca.get("error") ||
           hash.get("error_description") ||
-          parametros.get("error") ||
           hash.get("error");
 
-        if (erroRetorno) {
-          const mensagem = String(erroRetorno).toLowerCase();
-          throw new Error(
-            mensagem.includes("expired") || mensagem.includes("invalid")
-              ? "Este link de recuperação expirou ou já foi utilizado. Solicite um novo e-mail."
-              : "Não foi possível validar o link de recuperação. Solicite um novo e-mail."
-          );
+        if (erroUrl) {
+          throw new Error(decodeURIComponent(erroUrl.replace(/\+/g, " ")));
         }
 
-        const tokenHash = parametros.get("token_hash");
-        const tipo = parametros.get("type") || hash.get("type");
-        const codigo = parametros.get("code");
-        const accessToken = hash.get("access_token");
-        const refreshToken = hash.get("refresh_token");
-
-        if (tokenHash) {
-          if (tipo !== "recovery") {
-            throw new Error(
-              "O link não corresponde a uma recuperação de senha."
-            );
-          }
-
-          const { data, error } = await validarUmaVez(
-            `pulsan-recovery:${tokenHash}`,
-            () =>
-              supabase.auth.verifyOtp({
-                token_hash: tokenHash,
-                type: "recovery",
-              })
-          );
-
+        const codigoPkce = busca.get("code");
+        if (codigoPkce) {
+          const { error } = await supabase.auth.exchangeCodeForSession(codigoPkce);
           if (error) throw error;
-
-          if (!data?.session) {
-            throw new Error(
-              "O Supabase não retornou uma sessão de recuperação válida."
-            );
-          }
-        } else {
-          const tipoRecuperacao =
-            tipo === "recovery" ||
-            parametros.get("redefinir-senha") === "1" ||
-            Boolean(codigo) ||
-            Boolean(accessToken && refreshToken);
-
-          if (!tipoRecuperacao) {
-            throw new Error(
-              "O endereço não contém um pedido de recuperação."
-            );
-          }
-
-          // Com detectSessionInUrl: true, o Supabase processa automaticamente
-          // o código PKCE ou os tokens recebidos na URL. Não trocar novamente.
         }
 
-        // getSession aguarda a inicialização e o processamento automático
-        // do retorno de autenticação pelo cliente Supabase.
-        const { data, error } = await supabase.auth.getSession();
+        const tokenHash = busca.get("token_hash");
+        const tipoToken = busca.get("type") || hash.get("type");
+        if (tokenHash && tipoToken === "recovery") {
+          const { error } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: "recovery",
+          });
+          if (error) throw error;
+        }
 
+        const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
 
-        if (!data?.session) {
-          throw new Error(
-            "Não foi possível validar a sessão de recuperação. Solicite um novo link."
-          );
-        }
-
-        // Remove códigos e tokens da barra de endereço após a validação.
-        window.history.replaceState(
-          {},
-          document.title,
-          `${window.location.pathname}?redefinir-senha=1`
-        );
-
         if (ativo) {
-          setPronto(true);
-          setErro("");
+          if (data?.session) {
+            setSessaoValida(true);
+          } else {
+            setSessaoValida(false);
+            setMensagemErro(
+              "Link de redefinição inválido ou expirado. Solicite um novo link na tela de recuperação de senha."
+            );
+          }
         }
-      } catch (e) {
-        console.error("Erro ao validar recuperação de senha:", e);
-
+      } catch (erro) {
         if (ativo) {
-          const mensagem = String(e?.message || "").toLowerCase();
-
-          const linkInvalido =
-            mensagem.includes("expired") ||
-            mensagem.includes("invalid") ||
-            mensagem.includes("otp") ||
-            mensagem.includes("token") ||
-            mensagem.includes("not found");
-
-          setErro(
-            linkInvalido
-              ? "Este link de recuperação expirou ou já foi utilizado. Solicite um novo link."
-              : e?.message ||
-                  "Não foi possível validar este link de recuperação. Solicite um novo link e tente novamente."
+          setSessaoValida(false);
+          setMensagemErro(
+            erro?.message ||
+              "Não foi possível validar o link de redefinição. Solicite uma nova recuperação de senha."
           );
         }
       } finally {
-        if (ativo) setCarregando(false);
+        if (ativo) setPreparandoSessao(false);
       }
     }
 
@@ -152,238 +99,109 @@ function RedefinirSenha({ irPara }) {
     };
   }, []);
 
-  const requisitos = {
-    tamanho: senha.length >= 8,
-    maiuscula: /[A-Z]/.test(senha),
-    minuscula: /[a-z]/.test(senha),
-    numero: /\d/.test(senha),
-    especial: /[^A-Za-z0-9]/.test(senha),
-  };
-
-  const senhaForte = Object.values(requisitos).every(Boolean);
-
   async function salvarNovaSenha(e) {
     e.preventDefault();
-    setErro("");
+    if (salvando) return;
 
-    if (!pronto) {
-      setErro("O link de recuperação ainda não foi validado.");
+    setMensagemErro("");
+
+    if (!supabase?.auth) {
+      setMensagemErro("Conexão de autenticação indisponível.");
       return;
     }
 
-    if (!senhaForte) {
-      setErro(
-        "A senha precisa ter pelo menos 8 caracteres, uma letra maiúscula, uma minúscula, um número e um caractere especial."
+    if (!validarSenhaForte(novaSenha)) {
+      setMensagemErro(
+        "A nova senha deve ter pelo menos 8 caracteres, com letra maiúscula, minúscula, número e caractere especial."
       );
       return;
     }
 
-    if (senha !== confirmarSenha) {
-      setErro("As senhas não coincidem.");
+    if (novaSenha !== confirmarSenha) {
+      setMensagemErro("A confirmação da senha não coincide com a nova senha.");
       return;
     }
-
-    setSalvando(true);
 
     try {
-      const { data: sessaoAtual, error: erroSessao } =
-        await supabase.auth.getSession();
-
-      if (erroSessao) throw erroSessao;
-
-      if (!sessaoAtual?.session) {
-        throw new Error(
-          "A sessão de recuperação expirou. Solicite um novo link."
-        );
-      }
-
-      const { error } = await supabase.auth.updateUser({
-        password: senha,
-      });
-
+      setSalvando(true);
+      const { error } = await supabase.auth.updateUser({ password: novaSenha });
       if (error) throw error;
 
-      // A senha já foi alterada. O encerramento da sessão é apenas
-      // uma etapa de segurança; uma falha nele não desfaz a alteração.
-      const { error: erroSaida } = await supabase.auth.signOut();
-
-      if (erroSaida) {
-        console.warn(
-          "A senha foi alterada, mas não foi possível encerrar a sessão:",
-          erroSaida
-        );
-      }
-
-      window.history.replaceState(
-        {},
-        document.title,
-        window.location.pathname
-      );
-
-      alert(
-        "Sua senha foi redefinida com sucesso. Agora entre no Pulsan usando sua nova senha."
-      );
-
-      if (typeof irPara === "function") {
-        irPara("login");
-      }
-    } catch (e) {
-      console.error("Erro ao redefinir senha:", e);
-
-      const mensagem = String(e?.message || "").toLowerCase();
-
-      setErro(
-        mensagem.includes("expired") ||
-          mensagem.includes("invalid") ||
-          mensagem.includes("otp") ||
-          mensagem.includes("session")
-          ? "Este link de recuperação expirou ou já foi utilizado. Solicite um novo link."
-          : e?.message ||
-              "Não foi possível redefinir sua senha. Tente solicitar um novo link."
+      // Limpa parâmetros sensíveis da URL após concluir
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setSucesso(true);
+    } catch (erro) {
+      setMensagemErro(
+        erro?.message || "Não foi possível atualizar a senha. Tente solicitar um novo link."
       );
     } finally {
       setSalvando(false);
     }
   }
 
-  const estilos = {
-    campo: {
-      width: "100%",
-      height: "52px",
-      padding: "0 76px 0 15px",
-      border: "1.5px solid #A8C7FF",
-      borderRadius: "14px",
-      background: "#EAF3FF",
-      color: "#0F2D5B",
-      outline: "none",
-      boxSizing: "border-box",
-    },
-    botaoVisibilidade: {
-      position: "absolute",
-      right: "8px",
-      top: "50%",
-      transform: "translateY(-50%)",
-      border: "none",
-      background: "transparent",
-      color: "#3A7DFF",
-      fontSize: "12px",
-      fontWeight: "800",
-      cursor: "pointer",
-    },
-  };
-
   return (
     <main
       style={{
         minHeight: "100vh",
-        minHeight: "100dvh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
+        display: "grid",
+        placeItems: "center",
         padding: "24px",
-        boxSizing: "border-box",
-        background:
-          "linear-gradient(145deg, #EAF3FF 0%, #FFFFFF 62%, #EAF3FF 100%)",
-        color: "#0F2D5B",
+        background: "var(--pulsan-bg, #EAF3FF)",
+        color: "var(--pulsan-texto, #0F2D5B)",
       }}
     >
       <section
         style={{
-          width: "100%",
-          maxWidth: "470px",
-          background: "#FFFFFF",
-          border: "1px solid #A8C7FF",
-          borderRadius: "28px",
-          padding: "34px",
-          boxSizing: "border-box",
-          boxShadow: "0 22px 65px rgba(15,45,91,.12)",
+          width: "min(460px, 100%)",
+          background: "var(--pulsan-card, #FFFFFF)",
+          border: "1px solid var(--pulsan-borda, #A8C7FF)",
+          borderRadius: "24px",
+          padding: "28px",
+          boxShadow: "0 20px 50px rgba(15, 45, 91, 0.12)",
         }}
       >
-        <div
+        <span
           style={{
-            width: "58px",
-            height: "58px",
-            borderRadius: "18px",
+            display: "inline-block",
+            padding: "6px 12px",
+            borderRadius: "999px",
             background: "#EAF3FF",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: "20px",
-          }}
-        >
-          <img
-            src="/logo.png"
-            alt="Pulsan"
-            style={{
-              width: "42px",
-              height: "42px",
-              objectFit: "contain",
-            }}
-          />
-        </div>
-
-        <div
-          style={{
-            fontSize: "13px",
-            fontWeight: "800",
-            letterSpacing: ".22em",
             color: "#3A7DFF",
-            marginBottom: "10px",
+            fontSize: "12px",
+            fontWeight: 700,
+            marginBottom: "12px",
           }}
         >
-          PULSAN
-        </div>
+          Segurança da conta
+        </span>
 
-        <h1
-          style={{
-            margin: 0,
-            fontSize: "clamp(27px, 5vw, 35px)",
-            lineHeight: 1.12,
-            letterSpacing: "-.03em",
-          }}
-        >
-          Redefinir senha
-        </h1>
-
-        <p
-          style={{
-            margin: "11px 0 27px",
-            color: "#58708F",
-            fontSize: "14px",
-            lineHeight: 1.6,
-          }}
-        >
-          Crie uma nova senha para voltar a acessar sua conta com segurança.
+        <h1 style={{ margin: "0 0 8px", fontSize: "26px" }}>Redefinir senha</h1>
+        <p style={{ margin: "0 0 20px", fontSize: "14px", color: "#5F7695", lineHeight: 1.6 }}>
+          Escolha uma nova senha forte para acessar o Pulsan com segurança.
         </p>
 
-        {carregando ? (
-          <div
-            style={{
-              padding: "18px",
-              borderRadius: "15px",
-              background: "#EAF3FF",
-              color: "#31527E",
-              lineHeight: 1.5,
-              fontSize: "14px",
-            }}
-          >
-            Validando seu link de recuperação...
-          </div>
-        ) : erro && !pronto ? (
+        {preparandoSessao && (
+          <p role="status" style={{ fontSize: "14px", color: "#3A7DFF", fontWeight: 600 }}>
+            Validando link de recuperação...
+          </p>
+        )}
+
+        {!preparandoSessao && sucesso && (
           <div>
             <div
+              role="status"
               style={{
-                padding: "15px",
-                borderRadius: "15px",
-                background: "#FFF3F3",
-                border: "1px solid #F0CACA",
-                color: "#9A3030",
-                fontSize: "13px",
-                lineHeight: 1.55,
-                marginBottom: "17px",
+                padding: "14px",
+                borderRadius: "12px",
+                background: "#EAFBF2",
+                border: "1px solid #8AD6AE",
+                color: "#125C36",
+                fontSize: "14px",
+                lineHeight: 1.5,
+                marginBottom: "18px",
               }}
             >
-              {erro}
+              Senha atualizada com sucesso. Agora você já pode entrar com sua nova senha.
             </div>
 
             <button
@@ -391,160 +209,92 @@ function RedefinirSenha({ irPara }) {
               onClick={() => irPara("login")}
               style={{
                 width: "100%",
-                height: "52px",
+                minHeight: "48px",
+                borderRadius: "12px",
                 border: "none",
-                borderRadius: "14px",
                 background: "#3A7DFF",
                 color: "#FFFFFF",
-                fontWeight: "800",
+                fontWeight: 700,
                 cursor: "pointer",
               }}
             >
-              Voltar para o login
+              Ir para o login
             </button>
           </div>
-        ) : (
-          <form onSubmit={salvarNovaSenha}>
-            <div style={{ marginBottom: "16px" }}>
-              <label
-                htmlFor="nova-senha"
-                style={{
-                  display: "block",
-                  marginBottom: "8px",
-                  fontSize: "13px",
-                  fontWeight: "800",
-                }}
-              >
+        )}
+
+        {!preparandoSessao && !sucesso && mensagemErro && (
+          <div
+            role="alert"
+            style={{
+              padding: "12px 14px",
+              borderRadius: "12px",
+              background: "#FFF3F3",
+              border: "1px solid #F5B5B5",
+              color: "#9B1C1C",
+              fontSize: "13px",
+              lineHeight: 1.5,
+              marginBottom: "16px",
+            }}
+          >
+            {mensagemErro}
+          </div>
+        )}
+
+        {!preparandoSessao && !sucesso && sessaoValida && (
+          <form onSubmit={salvarNovaSenha} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <label htmlFor="nova-senha" style={{ fontSize: "13px", fontWeight: 700 }}>
                 Nova senha
               </label>
-
-              <div style={{ position: "relative" }}>
-                <input
-                  id="nova-senha"
-                  type={mostrarSenha ? "text" : "password"}
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Digite sua nova senha"
-                  disabled={salvando}
-                  style={estilos.campo}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setMostrarSenha((v) => !v)}
-                  style={estilos.botaoVisibilidade}
-                >
-                  {mostrarSenha ? "Ocultar" : "Mostrar"}
-                </button>
-              </div>
+              <input
+                id="nova-senha"
+                type="password"
+                value={novaSenha}
+                onChange={(e) => setNovaSenha(e.target.value)}
+                placeholder="Mín. 8 caracteres, maiúscula, minúscula, número e símbolo"
+                autoComplete="new-password"
+                style={{
+                  minHeight: "46px",
+                  padding: "0 14px",
+                  borderRadius: "12px",
+                  border: "1px solid #C8DCFA",
+                }}
+              />
             </div>
 
-            <div style={{ marginBottom: "15px" }}>
-              <label
-                htmlFor="confirmar-nova-senha"
-                style={{
-                  display: "block",
-                  marginBottom: "8px",
-                  fontSize: "13px",
-                  fontWeight: "800",
-                }}
-              >
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <label htmlFor="confirmar-nova-senha" style={{ fontSize: "13px", fontWeight: 700 }}>
                 Confirmar nova senha
               </label>
-
-              <div style={{ position: "relative" }}>
-                <input
-                  id="confirmar-nova-senha"
-                  type={mostrarConfirmacao ? "text" : "password"}
-                  value={confirmarSenha}
-                  onChange={(e) => setConfirmarSenha(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Digite a senha novamente"
-                  disabled={salvando}
-                  style={estilos.campo}
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setMostrarConfirmacao((v) => !v)}
-                  style={estilos.botaoVisibilidade}
-                >
-                  {mostrarConfirmacao ? "Ocultar" : "Mostrar"}
-                </button>
-              </div>
-            </div>
-
-            <div
-              style={{
-                padding: "14px",
-                borderRadius: "15px",
-                background: "#F7FAFF",
-                border: "1px solid #DCE8F8",
-                marginBottom: "17px",
-              }}
-            >
-              <strong style={{ fontSize: "12px" }}>
-                A senha precisa ter:
-              </strong>
-
-              <div
+              <input
+                id="confirmar-nova-senha"
+                type="password"
+                value={confirmarSenha}
+                onChange={(e) => setConfirmarSenha(e.target.value)}
+                placeholder="Digite a nova senha novamente"
+                autoComplete="new-password"
                 style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: "6px 10px",
-                  marginTop: "9px",
-                  fontSize: "11px",
-                  color: "#6D7F99",
+                  minHeight: "46px",
+                  padding: "0 14px",
+                  borderRadius: "12px",
+                  border: "1px solid #C8DCFA",
                 }}
-              >
-                {[
-                  [requisitos.tamanho, "8 caracteres ou mais"],
-                  [requisitos.maiuscula, "1 letra maiúscula"],
-                  [requisitos.minuscula, "1 letra minúscula"],
-                  [requisitos.numero, "1 número"],
-                  [requisitos.especial, "1 caractere especial"],
-                ].map(([ok, texto]) => (
-                  <span
-                    key={texto}
-                    style={{ color: ok ? "#16845B" : "#6D7F99" }}
-                  >
-                    {ok ? "✓" : "•"} {texto}
-                  </span>
-                ))}
-              </div>
+              />
             </div>
-
-            {erro && (
-              <div
-                style={{
-                  padding: "13px",
-                  borderRadius: "13px",
-                  background: "#FFF3F3",
-                  border: "1px solid #F0CACA",
-                  color: "#9A3030",
-                  fontSize: "12px",
-                  lineHeight: 1.5,
-                  marginBottom: "15px",
-                }}
-              >
-                {erro}
-              </div>
-            )}
 
             <button
               type="submit"
-              disabled={salvando || !pronto}
+              disabled={salvando}
               style={{
-                width: "100%",
-                height: "54px",
+                marginTop: "6px",
+                minHeight: "48px",
+                borderRadius: "12px",
                 border: "none",
-                borderRadius: "15px",
-                background: salvando ? "#8DB1F5" : "#3A7DFF",
+                background: "#3A7DFF",
                 color: "#FFFFFF",
-                fontWeight: "800",
+                fontWeight: 700,
                 cursor: salvando ? "wait" : "pointer",
-                boxShadow: "0 10px 24px rgba(58,125,255,.22)",
               }}
             >
               {salvando ? "Salvando nova senha..." : "Salvar nova senha"}
@@ -552,19 +302,38 @@ function RedefinirSenha({ irPara }) {
           </form>
         )}
 
-        <div
-          style={{
-            marginTop: "20px",
-            paddingTop: "17px",
-            borderTop: "1px solid #EAF3FF",
-            color: "#6D7F99",
-            fontSize: "11px",
-            textAlign: "center",
-            lineHeight: 1.5,
-          }}
-        >
-          O link de recuperação é temporário e só pode ser utilizado pelo fluxo
-          de autenticação do Supabase.
+        <div style={{ marginTop: "16px", display: "flex", justifyContent: "space-between", gap: "12px" }}>
+          <button
+            type="button"
+            onClick={() => irPara("recuperar-senha")}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "#3A7DFF",
+              fontSize: "13px",
+              fontWeight: 700,
+              cursor: "pointer",
+              padding: 0,
+            }}
+          >
+            Solicitar novo link
+          </button>
+
+          <button
+            type="button"
+            onClick={() => irPara("login")}
+            style={{
+              background: "transparent",
+              border: "none",
+              color: "#5F7695",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+              padding: 0,
+            }}
+          >
+            Voltar ao login
+          </button>
         </div>
       </section>
     </main>

@@ -64,6 +64,12 @@ function Icon({ name, size = 22, strokeWidth = 1.9, className = "" }) {
       </>
     ),
     check: <path d="m5 12 4 4L19 6" />,
+    shield: (
+      <>
+        <path d="M12 3 5 6v6c0 5 3 8.5 7 10 4-1.5 7-5 7-10V6l-7-3Z" />
+        <path d="m9.5 12 1.7 1.7 3.3-3.4" />
+      </>
+    ),
   };
 
   return <svg {...common}>{paths[name] || paths.message}</svg>;
@@ -79,14 +85,14 @@ const SOBRE_DATA = [
     texto:
       "Compartilhe aquilo que está sentindo e coloque em palavras o que muitas vezes fica guardado.",
     extra:
-      "Sem formulários, sem categorias obrigatórias — só o espaço em branco e o que você precisa dizer.",
+      "Sem formulários excessivos e com foco na minimização de dados — só o espaço para dizer o que importa.",
   },
   {
     icon: "headphones",
     titulo: "Ser ouvido",
     texto: "Encontre pessoas dispostas a ouvir e oferecer uma palavra de apoio.",
     extra:
-      "Quem responde escolheu estar ali. Cada comentário é alguém que decidiu prestar atenção.",
+      "Quem responde escolheu estar ali. Cada comentário é alguém que decidiu prestar atenção com respeito.",
   },
   {
     icon: "heartHandshake",
@@ -103,7 +109,7 @@ const PASSOS_DATA = [
     icon: "message",
     titulo: "Compartilhe",
     texto: "Escreva sobre o que você está sentindo em um espaço pensado para acolher.",
-    exemplo: "Seu desabafo entra no Ambiente sem nome, sem foto, sem rastro.",
+    exemplo: "Seu desabafo entra no Ambiente com anonimato, sem exposição indevida da sua identidade.",
   },
   {
     numero: "02",
@@ -117,7 +123,7 @@ const PASSOS_DATA = [
     icon: "message",
     titulo: "Converse",
     texto: "Quando houver aceitação, vocês podem iniciar uma conversa privada.",
-    exemplo: "A conversa fica só entre vocês dois, separada de tudo o mais no Ambiente.",
+    exemplo: "A conversa fica reservada entre os participantes, separada do restante do Ambiente.",
   },
 ];
 
@@ -143,12 +149,14 @@ const PUBLICO_DATA = [
 ];
 
 function Inicio({ irPara }) {
-  // Página pública/landing: mantém a identidade visual clara do Pulsan.
-  // A navegação e os botões continuam sendo controlados pelo App.jsx.
   const [activeSobre, setActiveSobre] = useState(0);
   const [activeStep, setActiveStep] = useState(0);
   const [flipped, setFlipped] = useState({});
   const [anonReveal, setAnonReveal] = useState(false);
+  const [secaoAtiva, setSecaoAtiva] = useState("");
+  const [menuMobileAberto, setMenuMobileAberto] = useState(false);
+  const [modalLgpdAberto, setModalLgpdAberto] = useState(false);
+  const [navegando, setNavegando] = useState(false);
 
   const [typedOne, setTypedOne] = useState("");
   const [typedTwo, setTypedTwo] = useState("");
@@ -207,8 +215,52 @@ function Inicio({ irPara }) {
     };
   }, []);
 
-  const irParaCadastro = () => irPara("cadastro");
-  const irParaLogin = () => irPara("login");
+  useEffect(() => {
+    if (!modalLgpdAberto) return undefined;
+
+    function aoPressionarEsc(evento) {
+      if (evento.key === "Escape") {
+        setModalLgpdAberto(false);
+      }
+    }
+
+    window.addEventListener("keydown", aoPressionarEsc);
+    return () => window.removeEventListener("keydown", aoPressionarEsc);
+  }, [modalLgpdAberto]);
+
+  function navegarParaPagina(destino) {
+    if (navegando || typeof irPara !== "function") return;
+    setNavegando(true);
+    setMenuMobileAberto(false);
+    irPara(destino);
+    setTimeout(() => setNavegando(false), 300);
+  }
+
+  function rolarParaSecao(idSecao) {
+    setSecaoAtiva(idSecao);
+    setMenuMobileAberto(false);
+
+    const alvo = document.getElementById(idSecao);
+    if (!alvo) return;
+
+    const reduzirPorPreferencia =
+      document.documentElement.getAttribute("data-reduzir-animacoes") === "true" ||
+      document.documentElement.classList.contains("pulsan-reduzirAnimacoes") ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+    alvo.scrollIntoView({
+      behavior: reduzirPorPreferencia ? "auto" : "smooth",
+      block: "start",
+    });
+
+    if (!alvo.hasAttribute("tabindex")) {
+      alvo.setAttribute("tabindex", "-1");
+    }
+    alvo.focus({ preventScroll: true });
+  }
+
+  const irParaCadastro = () => navegarParaPagina("cadastro");
+  const irParaLogin = () => navegarParaPagina("login");
 
   const toggleFlip = (index) => {
     setFlipped((prev) => ({ ...prev, [index]: !prev[index] }));
@@ -229,31 +281,118 @@ function Inicio({ irPara }) {
           NAVBAR
       ===================================================== */}
 
-      <nav className="inicio-navbar">
-        <div className="inicio-brand">
+      <nav className="inicio-navbar" aria-label="Navegação principal do Pulsan">
+        <button
+          type="button"
+          className="inicio-brand"
+          onClick={() => rolarParaSecao("topo-inicio")}
+          aria-label="Pulsan — Ir para o topo da página inicial"
+        >
           <img src="/logo.png" alt="Logo Pulsan" />
           <div>
             <strong>Pulsan</strong>
             <span>Você importa</span>
           </div>
-        </div>
+        </button>
 
         <div className="inicio-nav-links">
-          <a href="#sobre">Sobre</a>
-          <a href="#como-funciona">Como funciona</a>
-          <a href="#seguranca">Segurança</a>
+          <button
+            type="button"
+            className={`inicio-nav-link${secaoAtiva === "sobre" ? " is-active" : ""}`}
+            onClick={() => rolarParaSecao("sobre")}
+          >
+            Sobre
+          </button>
 
-          <button type="button" onClick={irParaLogin} className="inicio-nav-login">
+          <button
+            type="button"
+            className={`inicio-nav-link${secaoAtiva === "como-funciona" ? " is-active" : ""}`}
+            onClick={() => rolarParaSecao("como-funciona")}
+          >
+            Como funciona
+          </button>
+
+          <button
+            type="button"
+            className={`inicio-nav-link${secaoAtiva === "seguranca" ? " is-active" : ""}`}
+            onClick={() => rolarParaSecao("seguranca")}
+          >
+            Segurança
+          </button>
+
+          <button
+            type="button"
+            className="inicio-nav-link"
+            onClick={() => setModalLgpdAberto(true)}
+            aria-haspopup="dialog"
+          >
+            LGPD
+          </button>
+
+          <button
+            type="button"
+            onClick={irParaLogin}
+            disabled={navegando}
+            className="inicio-nav-login"
+            aria-label="Entrar na sua conta Pulsan"
+          >
             Entrar
+          </button>
+
+          <button
+            type="button"
+            className="inicio-nav-menu-mobile"
+            onClick={() => setMenuMobileAberto((aberto) => !aberto)}
+            aria-expanded={menuMobileAberto}
+            aria-controls="menu-secoes-mobile"
+            aria-label="Abrir ou fechar seções da página"
+          >
+            {menuMobileAberto ? "Fechar" : "Seções"}
           </button>
         </div>
       </nav>
+
+      {menuMobileAberto && (
+        <div id="menu-secoes-mobile" className="inicio-mobile-drawer" role="region" aria-label="Seções rápidas">
+          <button type="button" onClick={() => rolarParaSecao("sobre")}>
+            Sobre o Pulsan
+          </button>
+          <button type="button" onClick={() => rolarParaSecao("como-funciona")}>
+            Como funciona
+          </button>
+          <button type="button" onClick={() => rolarParaSecao("seguranca")}>
+            Segurança e identidade
+          </button>
+          <button type="button" onClick={() => { setMenuMobileAberto(false); setModalLgpdAberto(true); }}>
+            Privacidade e direitos (LGPD)
+          </button>
+        </div>
+      )}
+
+      {/* FAIXA DE CONFORMIDADE LGPD */}
+      <div className="inicio-lgpd-bar" role="region" aria-label="Aviso de privacidade conforme a LGPD">
+        <div className="inicio-lgpd-bar-inner">
+          <p>
+            <Icon name="shield" size={15} />{" "}
+            <strong>LGPD (Lei nº 13.709/2018):</strong> coletamos o mínimo necessário, protegemos o
+            anonimato nos espaços de escuta e respeitamos seus direitos de titular.
+          </p>
+          <button
+            type="button"
+            className="inicio-lgpd-trigger"
+            onClick={() => setModalLgpdAberto(true)}
+            aria-haspopup="dialog"
+          >
+            Privacidade e LGPD
+          </button>
+        </div>
+      </div>
 
       {/* =====================================================
           HERO
       ===================================================== */}
 
-      <section className="inicio-hero">
+      <section id="topo-inicio" className="inicio-hero">
         <div className="inicio-hero-text">
           <span className="inicio-tag">Um espaço para ser ouvido</span>
 
@@ -269,12 +408,24 @@ function Inicio({ irPara }) {
           </p>
 
           <div className="inicio-hero-buttons">
-            <button type="button" className="inicio-btn-primary" onClick={irParaCadastro}>
+            <button
+              type="button"
+              className="inicio-btn-primary"
+              onClick={irParaCadastro}
+              disabled={navegando}
+              aria-label="Criar minha conta no Pulsan"
+            >
               Criar minha conta
               <span>→</span>
             </button>
 
-            <button type="button" className="inicio-btn-secondary" onClick={irParaLogin}>
+            <button
+              type="button"
+              className="inicio-btn-secondary"
+              onClick={irParaLogin}
+              disabled={navegando}
+              aria-label="Acessar conta já existente"
+            >
               Já tenho uma conta
             </button>
           </div>
@@ -437,6 +588,7 @@ function Inicio({ irPara }) {
                     type="button"
                     className={`inicio-passo${isActive ? " active" : ""}`}
                     onClick={() => setActiveStep(index)}
+                    aria-pressed={isActive}
                   >
                     <div className="passo-numero">{passo.numero}</div>
                     <div className="passo-icon"><Icon name={passo.icon} size={27} /></div>
@@ -529,9 +681,9 @@ function Inicio({ irPara }) {
 
           <p>
             O Pulsan foi pensado para preservar a identidade de quem decide
-            compartilhar um desabafo. O objetivo é proporcionar um ambiente
-            onde falar sobre sentimentos não precise significar medo de
-            exposição ou julgamento.
+            compartilhar um desabafo, seguindo os princípios da Lei Geral de
+            Proteção de Dados (LGPD — Lei nº 13.709/2018) como minimização,
+            finalidade, segurança e transparência.
           </p>
 
           <button
@@ -564,8 +716,18 @@ function Inicio({ irPara }) {
 
             <div>
               <span><Icon name="check" size={13} /></span>
-              <p>Ambiente baseado em respeito e acolhimento</p>
+              <p>Minimização de dados e transparência alinhada à LGPD</p>
             </div>
+          </div>
+
+          <div className="seguranca-acoes">
+            <button
+              type="button"
+              className="inicio-btn-secondary"
+              onClick={() => setModalLgpdAberto(true)}
+            >
+              Consultar diretrizes LGPD
+            </button>
           </div>
         </div>
       </section>
@@ -606,10 +768,10 @@ function Inicio({ irPara }) {
 
           <p>
             Crie sua conta e conheça uma nova forma de compartilhar, ouvir e
-            acolher.
+            acolher com privacidade e respeito.
           </p>
 
-          <button type="button" onClick={irParaCadastro}>
+          <button type="button" onClick={irParaCadastro} disabled={navegando}>
             Começar agora
             <span>→</span>
           </button>
@@ -629,8 +791,92 @@ function Inicio({ irPara }) {
           </div>
         </div>
 
-        <p>Um espaço para ouvir, acolher e conectar.</p>
+        <div className="footer-meta">
+          <p>Um espaço para ouvir, acolher e conectar • Apoio emocional não substitui emergência (CVV: 188).</p>
+          <button
+            type="button"
+            className="footer-lgpd-link"
+            onClick={() => setModalLgpdAberto(true)}
+          >
+            Privacidade e LGPD
+          </button>
+        </div>
       </footer>
+
+      {/* =====================================================
+          MODAL LGPD E DIREITOS DO TITULAR
+      ===================================================== */}
+
+      {modalLgpdAberto && (
+        <div
+          className="lgpd-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-modal-lgpd"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModalLgpdAberto(false);
+          }}
+        >
+          <div className="lgpd-modal-card">
+            <div className="lgpd-modal-header">
+              <span className="lgpd-modal-badge">Lei nº 13.709/2018 (LGPD)</span>
+              <h2 id="titulo-modal-lgpd">Privacidade, Proteção de Dados e Orientação</h2>
+            </div>
+
+            <div className="lgpd-modal-body">
+              <p>
+                O Pulsan adota boas práticas da legislação brasileira de proteção de dados para
+                resguardar a privacidade de quem utiliza a plataforma:
+              </p>
+
+              <ul>
+                <li>
+                  <strong>Minimização e finalidade (Art. 6º):</strong> solicitamos apenas as
+                  informações essenciais para autenticação, segurança e funcionamento do serviço,
+                  preservando o anonimato nos desabafos públicos do ambiente.
+                </li>
+                <li>
+                  <strong>Direitos do titular (Art. 18):</strong> você tem direito à confirmação de
+                  existência de tratamento, acesso aos dados, correção de dados incompletos ou
+                  desatualizados, anonimização, bloqueio ou eliminação de dados desnecessários ou
+                  excessivos, além da revogação de consentimento quando aplicável.
+                </li>
+                <li>
+                  <strong>Armazenamento no navegador:</strong> preferências de acessibilidade, tema e
+                  sessão podem ser guardadas localmente no dispositivo para manter sua experiência.
+                </li>
+                <li>
+                  <strong>Atenção e apoio imediato:</strong> o Pulsan é uma rede de escuta e
+                  acolhimento e não substitui atendimento médico, psicológico ou emergência. Em caso
+                  de sofrimento intenso ou risco imediato no Brasil, procure o <strong>CVV (ligue 188</strong>{" "}
+                  ou acesse <strong>cvv.org.br</strong>, disponível 24h) ou o <strong>SAMU (192)</strong>.
+                </li>
+              </ul>
+            </div>
+
+            <div className="lgpd-modal-actions">
+              <button
+                type="button"
+                className="inicio-btn-secondary"
+                onClick={() => {
+                  setModalLgpdAberto(false);
+                  irParaCadastro();
+                }}
+              >
+                Criar conta ciente
+              </button>
+
+              <button
+                type="button"
+                className="inicio-btn-primary"
+                onClick={() => setModalLgpdAberto(false)}
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* =====================================================
           CSS
@@ -711,7 +957,7 @@ function Inicio({ irPara }) {
 
 
         /* =================================================
-           NAVBAR
+           NAVBAR & LGPD BAR
         ================================================= */
 
         .inicio-navbar {
@@ -726,12 +972,24 @@ function Inicio({ irPara }) {
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: 16px;
         }
 
         .inicio-brand {
           display: flex;
           align-items: center;
           gap: 9px;
+          border: none;
+          background: transparent;
+          padding: 0;
+          cursor: pointer;
+          text-align: left;
+        }
+
+        .inicio-brand:focus-visible {
+          outline: 2px solid #3a7dff;
+          outline-offset: 4px;
+          border-radius: 10px;
         }
 
         .inicio-brand img {
@@ -759,18 +1017,39 @@ function Inicio({ irPara }) {
         .inicio-nav-links {
           display: flex;
           align-items: center;
-          gap: 28px;
+          gap: 22px;
         }
 
-        .inicio-nav-links a {
+        .inicio-nav-link {
+          border: none;
+          background: transparent;
+          padding: 6px 4px;
           color: #60728f;
-          text-decoration: none;
+          font-family: inherit;
           font-size: 13px;
-          transition: .2s;
+          font-weight: 500;
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          transition: color .2s, border-color .2s;
         }
 
-        .inicio-nav-links a:hover {
+        .inicio-nav-link:hover,
+        .inicio-nav-link.is-active {
           color: #3a7dff;
+        }
+
+        .inicio-nav-link.is-active {
+          border-bottom-color: #3a7dff;
+          font-weight: 700;
+        }
+
+        .inicio-nav-link:focus-visible,
+        .inicio-nav-menu-mobile:focus-visible,
+        .inicio-lgpd-trigger:focus-visible,
+        .footer-lgpd-link:focus-visible {
+          outline: 2px solid #3a7dff;
+          outline-offset: 3px;
+          border-radius: 6px;
         }
 
         .inicio-nav-login {
@@ -782,11 +1061,107 @@ function Inicio({ irPara }) {
           font-size: 12px;
           font-weight: 700;
           cursor: pointer;
-          transition: .2s;
+          transition: background .2s, transform .2s;
         }
 
-        .inicio-nav-login:hover {
+        .inicio-nav-login:hover:not(:disabled) {
           background: #eaf3ff;
+        }
+
+        .inicio-nav-login:disabled {
+          opacity: 0.65;
+          cursor: wait;
+        }
+
+        .inicio-nav-menu-mobile {
+          display: none;
+          border: 1px solid #a8c7ff;
+          border-radius: 11px;
+          padding: 8px 12px;
+          background: #eaf3ff;
+          color: #0f2d5b;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .inicio-mobile-drawer {
+          position: relative;
+          z-index: 9;
+          width: min(1180px, calc(100% - 30px));
+          margin: 4px auto 8px;
+          padding: 12px;
+          border: 1px solid #d4e4ff;
+          border-radius: 16px;
+          background: #f7faff;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+
+        .inicio-mobile-drawer button {
+          border: none;
+          background: #ffffff;
+          border-radius: 10px;
+          padding: 11px 14px;
+          text-align: left;
+          color: #0f2d5b;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .inicio-mobile-drawer button:hover {
+          background: #eaf3ff;
+          color: #3a7dff;
+        }
+
+        .inicio-lgpd-bar {
+          position: relative;
+          z-index: 5;
+          width: 100%;
+          background: #f4f8ff;
+          border-top: 1px solid #e2ecfc;
+          border-bottom: 1px solid #e2ecfc;
+        }
+
+        .inicio-lgpd-bar-inner {
+          width: min(1180px, calc(100% - 40px));
+          margin: 0 auto;
+          padding: 10px 0;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+        }
+
+        .inicio-lgpd-bar p {
+          margin: 0;
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 6px;
+          color: #385178;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .inicio-lgpd-trigger {
+          flex-shrink: 0;
+          border: 1px solid #b6cfff;
+          border-radius: 999px;
+          padding: 6px 14px;
+          background: #ffffff;
+          color: #0f2d5b;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background .2s, color .2s;
+        }
+
+        .inicio-lgpd-trigger:hover {
+          background: #eaf3ff;
+          color: #3a7dff;
         }
 
 
@@ -799,7 +1174,7 @@ function Inicio({ irPara }) {
           z-index: 2;
 
           width: min(1180px, calc(100% - 40px));
-          min-height: 650px;
+          min-height: 630px;
 
           margin: 0 auto;
 
@@ -878,7 +1253,7 @@ function Inicio({ irPara }) {
           font-size: 18px;
         }
 
-        .inicio-btn-primary:hover {
+        .inicio-btn-primary:hover:not(:disabled) {
           transform: translateY(-3px);
         }
 
@@ -888,8 +1263,14 @@ function Inicio({ irPara }) {
           color: #3a7dff;
         }
 
-        .inicio-btn-secondary:hover {
+        .inicio-btn-secondary:hover:not(:disabled) {
           background: #eaf3ff;
+        }
+
+        .inicio-btn-primary:disabled,
+        .inicio-btn-secondary:disabled {
+          opacity: 0.65;
+          cursor: wait;
         }
 
         .inicio-hero-info {
@@ -1154,6 +1535,11 @@ function Inicio({ irPara }) {
           width: min(1120px, calc(100% - 40px));
           margin: 0 auto;
           padding: 100px 0;
+          scroll-margin-top: 20px;
+        }
+
+        .inicio-section:focus {
+          outline: none;
         }
 
         .inicio-section-title {
@@ -1202,7 +1588,7 @@ function Inicio({ irPara }) {
 
 
         /* =================================================
-           SOBRE (agora interativo)
+           SOBRE
         ================================================= */
 
         .inicio-sobre-grid {
@@ -1300,7 +1686,7 @@ function Inicio({ irPara }) {
 
 
         /* =================================================
-           COMO FUNCIONA (linha de pulso)
+           COMO FUNCIONA
         ================================================= */
 
         .inicio-como {
@@ -1467,7 +1853,7 @@ function Inicio({ irPara }) {
 
 
         /* =================================================
-           PÚBLICO (flip cards)
+           PÚBLICO
         ================================================= */
 
         .inicio-publico {
@@ -1597,7 +1983,7 @@ function Inicio({ irPara }) {
 
 
         /* =================================================
-           SEGURANÇA (demo interativa)
+           SEGURANÇA
         ================================================= */
 
         .inicio-seguranca {
@@ -1775,6 +2161,13 @@ function Inicio({ irPara }) {
           font-size: 12px;
         }
 
+        .seguranca-acoes {
+          margin-top: 22px;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+
 
         /* =================================================
            PROPÓSITO
@@ -1909,7 +2302,7 @@ function Inicio({ irPara }) {
           transition: transform .2s;
         }
 
-        .inicio-final-card button:hover {
+        .inicio-final-card button:hover:not(:disabled) {
           transform: translateY(-3px);
         }
 
@@ -1920,7 +2313,7 @@ function Inicio({ irPara }) {
 
 
         /* =================================================
-           FOOTER
+           FOOTER & MODAL LGPD
         ================================================= */
 
         .inicio-footer {
@@ -1932,6 +2325,7 @@ function Inicio({ irPara }) {
           display: flex;
           align-items: center;
           justify-content: space-between;
+          gap: 16px;
 
           border-top: 1px solid #e1ebf8;
         }
@@ -1963,10 +2357,93 @@ function Inicio({ irPara }) {
           font-size: 9px;
         }
 
-        .inicio-footer > p {
+        .footer-meta {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 12px;
+        }
+
+        .footer-meta > p {
           margin: 0;
-          color: #8b9bb2;
-          font-size: 10px;
+          color: #60728f;
+          font-size: 11px;
+        }
+
+        .footer-lgpd-link {
+          border: none;
+          background: transparent;
+          padding: 0;
+          color: #3a7dff;
+          font-size: 11px;
+          font-weight: 700;
+          text-decoration: underline;
+          cursor: pointer;
+        }
+
+        .lgpd-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 10050;
+          background: rgba(8, 27, 53, 0.58);
+          display: grid;
+          place-items: center;
+          padding: 16px;
+        }
+
+        .lgpd-modal-card {
+          width: min(600px, 100%);
+          max-height: 88vh;
+          overflow-y: auto;
+          background: #ffffff;
+          color: #0f2d5b;
+          border: 1px solid #c9ddff;
+          border-radius: 22px;
+          padding: 26px;
+          box-shadow: 0 24px 60px rgba(8, 27, 53, 0.28);
+        }
+
+        .lgpd-modal-badge {
+          display: inline-block;
+          padding: 5px 11px;
+          border-radius: 999px;
+          background: #eaf3ff;
+          color: #3a7dff;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .lgpd-modal-header h2 {
+          margin: 10px 0 8px;
+          font-size: 22px;
+          line-height: 1.25;
+        }
+
+        .lgpd-modal-body p {
+          margin: 0 0 12px;
+          color: #486084;
+          font-size: 13px;
+          line-height: 1.65;
+        }
+
+        .lgpd-modal-body ul {
+          margin: 0;
+          padding-left: 18px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          color: #2e4568;
+          font-size: 13px;
+          line-height: 1.6;
+        }
+
+        .lgpd-modal-actions {
+          margin-top: 22px;
+          display: flex;
+          justify-content: flex-end;
+          flex-wrap: wrap;
+          gap: 10px;
         }
 
 
@@ -2014,11 +2491,22 @@ function Inicio({ irPara }) {
           }
 
           .inicio-nav-links {
-            gap: 14px;
+            gap: 10px;
           }
 
-          .inicio-nav-links a {
+          .inicio-nav-links .inicio-nav-link {
             display: none;
+          }
+
+          .inicio-nav-menu-mobile {
+            display: inline-flex;
+            align-items: center;
+          }
+
+          .inicio-lgpd-bar-inner {
+            width: calc(100% - 30px);
+            flex-direction: column;
+            align-items: flex-start;
           }
 
           .inicio-hero {
@@ -2039,7 +2527,8 @@ function Inicio({ irPara }) {
           }
 
           .inicio-hero-buttons,
-          .inicio-hero-info {
+          .inicio-hero-info,
+          .seguranca-acoes {
             justify-content: center;
           }
 
@@ -2072,6 +2561,10 @@ function Inicio({ irPara }) {
           .seguranca-demo {
             margin-left: auto;
             margin-right: auto;
+          }
+
+          .footer-meta {
+            justify-content: flex-start;
           }
 
         }

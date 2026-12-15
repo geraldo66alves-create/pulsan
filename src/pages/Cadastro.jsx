@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { supabase } from "../lib/supabase";
 
@@ -198,6 +198,32 @@ function Icon({ name, size = 18, strokeWidth = 1.9, className = "" }) {
 
       ),
 
+      eye: (
+
+         <>
+
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+
+            <circle cx="12" cy="12" r="3" />
+
+         </>
+
+      ),
+
+      eyeOff: (
+
+         <>
+
+            <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.4 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19" />
+
+            <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+
+            <path d="M1 1l22 22" />
+
+         </>
+
+      ),
+
       arrowLeft: (
 
          <>
@@ -244,6 +270,10 @@ function Cadastro({ irPara }) {
 
    const [confirmarSenha, setConfirmarSenha] = useState("");
 
+   const [mostrarSenha, setMostrarSenha] = useState(false);
+
+   const [mostrarConfirmarSenha, setMostrarConfirmarSenha] = useState(false);
+
    const [foto, setFoto] = useState("");
 
    // Dados do psicólogo
@@ -262,10 +292,33 @@ function Cadastro({ irPara }) {
 
    const [carregando, setCarregando] = useState(false);
 
+   const [navegando, setNavegando] = useState(false);
+
    const [aceitouTermos, setAceitouTermos] = useState(false);
 
    const [mostrarTermos, setMostrarTermos] = useState(false);
-// =========================
+
+   useEffect(() => {
+      if (!mostrarTermos) return undefined;
+
+      function aoPressionarEsc(evento) {
+         if (evento.key === "Escape") {
+            setMostrarTermos(false);
+         }
+      }
+
+      window.addEventListener("keydown", aoPressionarEsc);
+      return () => window.removeEventListener("keydown", aoPressionarEsc);
+   }, [mostrarTermos]);
+
+   function navegarPara(destino) {
+      if (carregando || navegando || typeof irPara !== "function") return;
+      setNavegando(true);
+      irPara(destino);
+      setTimeout(() => setNavegando(false), 300);
+   }
+
+   // =========================
 
    // SELECIONAR FOTO
 
@@ -294,10 +347,6 @@ function Cadastro({ irPara }) {
       }
 
       try {
-
-         // Reduzimos a imagem antes de salvar para evitar gravar arquivos
-
-         // enormes no banco. A foto continua sendo exibida normalmente no perfil.
 
          const leitor = new FileReader();
 
@@ -451,7 +500,7 @@ function Cadastro({ irPara }) {
 
       if (!aceitouTermos) {
 
-         alert("Você precisa ler e aceitar o Termo de Uso para criar sua conta.");
+         alert("Você precisa ler e aceitar o Termo de Uso e a Política de Privacidade para criar sua conta.");
 
          return;
 
@@ -625,17 +674,7 @@ function Cadastro({ irPara }) {
 
          setCarregando(true);
 
-         // ==========================================
-
-         // CRIA A CONTA NO SUPABASE AUTH
-
-         // A conta só poderá entrar depois da confirmação
-
-         // do endereço de e-mail.
-
-         // ==========================================
-
-        const { data: cadastroAuth, error: erroAuth } =
+         const { data: cadastroAuth, error: erroAuth } =
   await supabase.auth.signUp({
     email: emailNormalizado,
     password: senha,
@@ -643,6 +682,8 @@ function Cadastro({ irPara }) {
       data: {
         nome: nome.trim(),
         tipo_usuario: tipo,
+        aceitou_termos_lgpd: true,
+        data_aceite_termos: new Date().toISOString(),
       },
     },
   });
@@ -676,24 +717,6 @@ if (erroFoto) {
   );
 }
 
-         // A foto é enviada junto aos metadados do usuário no cadastro.
-
-         // O trigger public.criar_perfil_usuario() deve copiar foto_url
-
-         // para public.perfis.foto_url quando o usuário é criado.
-
-         // ==========================================
-
-         // PSICÓLOGO
-
-         // A solicitação fica registrada como pendente.
-
-         // A entrada na plataforma continua bloqueada até
-
-         // o e-mail ser confirmado.
-
-         // ==========================================
-
          if (tipo === "psicologo") {
 
             const resposta = await fetch(`${obterUrlApi()}/api/psicologos`, {
@@ -717,7 +740,9 @@ if (erroFoto) {
                   estado_crp: estadoCrp,
 
                   area_atuacao: areaAtuacao,
+
                   documento,
+
                   nome_documento: nomeDocumento,
 
                }),
@@ -748,7 +773,7 @@ if (erroFoto) {
 
          );
 
-         irPara("login");
+         navegarPara("login");
 
       } catch (erro) {
 
@@ -848,7 +873,7 @@ if (erroFoto) {
 
             }
 
-            * { box-sizing: border-box; }
+            *, *::before, *::after { box-sizing: border-box; }
 
             .pulsan-cadastro-page {
 
@@ -1104,9 +1129,10 @@ if (erroFoto) {
 
             }
 
-                        .pulsan-svg-icon { display: inline-block; vertical-align: middle; flex: 0 0 auto; }
+            .pulsan-svg-icon { display: inline-block; vertical-align: middle; flex: 0 0 auto; }
 
             .story-pill {
+
                border: 1px solid rgba(255,255,255,.14);
 
                background: rgba(255,255,255,.08);
@@ -1249,6 +1275,66 @@ if (erroFoto) {
 
             .form-group input::placeholder { color: #A0AEC0; }
 
+            .password-input-wrap {
+
+               position: relative;
+
+               display: flex;
+
+               align-items: center;
+
+               width: 100%;
+
+            }
+
+            .password-input-wrap input {
+
+               padding-right: 46px;
+
+            }
+
+            .password-toggle-btn {
+
+               position: absolute;
+
+               right: 10px;
+
+               top: 50%;
+
+               transform: translateY(-50%);
+
+               width: 32px;
+
+               height: 32px;
+
+               border: 0;
+
+               background: transparent;
+
+               color: var(--pulsan-muted);
+
+               border-radius: 9px;
+
+               display: grid;
+
+               place-items: center;
+
+               cursor: pointer;
+
+               padding: 0;
+
+               transition: color 0.18s ease, background-color 0.18s ease;
+
+            }
+
+            .password-toggle-btn:hover {
+
+               color: var(--pulsan-blue);
+
+               background: var(--pulsan-soft);
+
+            }
+
             .type-section {
 
                padding: 18px;
@@ -1286,14 +1372,23 @@ if (erroFoto) {
             }
 
             .type-option {
+
                min-height: 72px;
+
                text-align: left;
+
                border: 1px solid var(--pulsan-border);
+
                background: #fff;
+
                border-radius: 15px;
+
                padding: 11px 12px;
+
                cursor: pointer;
+
                color: var(--pulsan-text);
+
                transition: .2s ease;
 
             }
@@ -1301,8 +1396,11 @@ if (erroFoto) {
             .type-option:hover { border-color: #A8C7FF; transform: translateY(-1px); }
 
             .type-option.active {
+
                border-color: var(--pulsan-blue);
+
                background: var(--pulsan-soft);
+
                box-shadow: 0 7px 18px rgba(58,125,255,.10);
 
             }
@@ -1314,27 +1412,45 @@ if (erroFoto) {
             .type-desc { font-size: 10px; color: var(--pulsan-muted); display: block; margin-top: 3px; }
 
             .profile-photo-group {
+
                display: flex;
+
                align-items: center;
+
                gap: 15px;
+
                padding: 15px;
+
                border: 1px solid var(--pulsan-border);
+
                border-radius: 18px;
+
                background: #FBFDFF;
+
                flex-wrap: wrap;
 
             }
 
             .profile-photo-preview {
+
                width: 64px;
+
                height: 64px;
+
                border-radius: 20px;
+
                overflow: hidden;
+
                display: grid;
+
                place-items: center;
+
                flex: 0 0 auto;
+
                background: var(--pulsan-soft);
+
                border: 1px solid #D5E4F8;
+
                font-size: 25px;
 
             }
@@ -1723,7 +1839,7 @@ if (erroFoto) {
 
                width: 100%;
 
-               max-width: 620px;
+               max-width: 640px;
 
                max-height: 86vh;
 
@@ -1737,17 +1853,73 @@ if (erroFoto) {
 
                border-radius: 24px;
 
-               padding: 26px;
+               padding: 28px;
 
                box-shadow: 0 25px 70px rgba(0,0,0,.24);
 
             }
 
-            .terms-modal-card h2 { margin-top: 0; color: var(--pulsan-deep); }
+            .terms-badge {
 
-            .terms-modal-card h3 { margin-bottom: 6px; color: var(--pulsan-deep); font-size: 14px; }
+               display: inline-block;
 
-            .terms-modal-card p { color: #63758D; font-size: 13px; line-height: 1.6; }
+               padding: 5px 10px;
+
+               border-radius: 999px;
+
+               background: var(--pulsan-soft);
+
+               color: var(--pulsan-blue);
+
+               font-size: 11px;
+
+               font-weight: 800;
+
+               margin-bottom: 10px;
+
+            }
+
+            .terms-modal-card h2 { margin-top: 0; color: var(--pulsan-deep); font-size: 21px; }
+
+            .terms-modal-card h3 { margin: 16px 0 6px; color: var(--pulsan-deep); font-size: 14px; }
+
+            .terms-modal-card p { margin: 0 0 8px; color: #536986; font-size: 13px; line-height: 1.65; }
+
+            .terms-list {
+
+               margin: 6px 0 10px;
+
+               padding-left: 18px;
+
+               color: #415875;
+
+               font-size: 13px;
+
+               line-height: 1.6;
+
+            }
+
+            .terms-list li { margin-bottom: 6px; }
+
+            .terms-emergency-box {
+
+               margin-top: 14px;
+
+               padding: 12px 14px;
+
+               border-radius: 14px;
+
+               background: #F4F8FF;
+
+               border: 1px solid #CFE1FA;
+
+               color: var(--pulsan-deep);
+
+               font-size: 12px;
+
+               line-height: 1.55;
+
+            }
 
             @media (max-width: 900px) {
 
@@ -2275,21 +2447,43 @@ if (erroFoto) {
 
                            <label htmlFor="cadastro-senha">Senha</label>
 
-                           <input
+                           <div className="password-input-wrap">
 
-                              id="cadastro-senha"
+                              <input
 
-                              type="password"
+                                 id="cadastro-senha"
 
-                              placeholder="Crie uma senha"
+                                 type={mostrarSenha ? "text" : "password"}
 
-                              value={senha}
+                                 placeholder="Crie uma senha"
 
-                              onChange={(e) => setSenha(e.target.value)}
+                                 value={senha}
 
-                              autoComplete="new-password"
+                                 onChange={(e) => setSenha(e.target.value)}
 
-                           />
+                                 autoComplete="new-password"
+
+                              />
+
+                              <button
+
+                                 type="button"
+
+                                 className="password-toggle-btn"
+
+                                 onClick={() => setMostrarSenha((prev) => !prev)}
+
+                                 aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+
+                                 title={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+
+                              >
+
+                                 <Icon name={mostrarSenha ? "eyeOff" : "eye"} size={18} />
+
+                              </button>
+
+                           </div>
 
                         </div>
 
@@ -2297,21 +2491,43 @@ if (erroFoto) {
 
                            <label htmlFor="confirmar-senha">Confirmar senha</label>
 
-                           <input
+                           <div className="password-input-wrap">
 
-                              id="confirmar-senha"
+                              <input
 
-                              type="password"
+                                 id="confirmar-senha"
 
-                              placeholder="Digite novamente"
+                                 type={mostrarConfirmarSenha ? "text" : "password"}
 
-                              value={confirmarSenha}
+                                 placeholder="Digite novamente"
 
-                              onChange={(e) => setConfirmarSenha(e.target.value)}
+                                 value={confirmarSenha}
 
-                              autoComplete="new-password"
+                                 onChange={(e) => setConfirmarSenha(e.target.value)}
 
-                           />
+                                 autoComplete="new-password"
+
+                              />
+
+                              <button
+
+                                 type="button"
+
+                                 className="password-toggle-btn"
+
+                                 onClick={() => setMostrarConfirmarSenha((prev) => !prev)}
+
+                                 aria-label={mostrarConfirmarSenha ? "Ocultar confirmação de senha" : "Mostrar confirmação de senha"}
+
+                                 title={mostrarConfirmarSenha ? "Ocultar confirmação de senha" : "Mostrar confirmação de senha"}
+
+                              >
+
+                                 <Icon name={mostrarConfirmarSenha ? "eyeOff" : "eye"} size={18} />
+
+                              </button>
+
+                           </div>
 
                         </div>
 
@@ -2425,7 +2641,7 @@ if (erroFoto) {
 
                               </button>{" "}
 
-                              e a Política de Privacidade do Pulsan.
+                              e a Política de Privacidade do Pulsan (LGPD).
 
                            </span>
 
@@ -2437,11 +2653,11 @@ if (erroFoto) {
 
                         <span><Icon name="lock" size={15} /></span>
 
-                        <span>Seus dados são protegidos. Sua participação na comunidade pode ser anônima.</span>
+                        <span>Seus dados são protegidos pela LGPD. Sua participação na comunidade pode ser anônima.</span>
 
                      </div>
 
-                     <button type="submit" className="auth-button" disabled={carregando}>
+                     <button type="submit" className="auth-button" disabled={carregando || navegando}>
 
                         {carregando ? "Criando seu espaço..." : "Criar meu espaço"}
 
@@ -2451,87 +2667,163 @@ if (erroFoto) {
 
                   {mostrarTermos && (
 
-                     <div className="terms-modal">
+                     <div
+
+                        className="terms-modal"
+
+                        role="dialog"
+
+                        aria-modal="true"
+
+                        aria-labelledby="titulo-termo-pulsan"
+
+                        onClick={(e) => {
+
+                           if (e.target === e.currentTarget) setMostrarTermos(false);
+
+                        }}
+
+                     >
 
                         <div className="terms-modal-card">
 
-                           <h2>Termo de Uso e Consentimento — Pulsan</h2>
+                           <span className="terms-badge">Legislação Brasileira • LGPD (Lei nº 13.709/2018)</span>
+
+                           <h2 id="titulo-termo-pulsan">Termo de Uso, Consentimento e Política de Privacidade — Pulsan</h2>
 
                            <p>
 
-                              O Pulsan é uma plataforma de apoio emocional. Ele busca
+                              Este documento estabelece as condições de acesso e uso da plataforma
 
-                              incentivar a escuta, o respeito e a empatia, mas não
+                              Pulsan em conformidade com a legislação brasileira vigente, incluindo a
 
-                              substitui atendimento psicológico, médico ou psiquiátrico.
+                              Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 – LGPD) e o
+
+                              Marco Civil da Internet (Lei nº 12.965/2014).
 
                            </p>
 
-                           <h3>Uso responsável</h3>
+                           <h3>1. Natureza do serviço e limitação clínica</h3>
 
                            <p>
 
-                              Não é permitido publicar ameaças, ofensas, preconceito,
+                              O Pulsan é uma plataforma digital de apoio emocional, escuta empática e
 
-                              assédio, perseguição, exposição de dados pessoais,
+                              conexão comunitária. Ele não presta atendimento psicológico, médico,
 
-                              incentivo à violência, automutilação ou suicídio.
+                              psiquiátrico ou clínico de saúde mental, nem atua como serviço de
+
+                              emergência, urgência ou pronto-socorro.
 
                            </p>
 
-                           <h3>Privacidade e anonimato</h3>
+                           <h3>2. Conduta responsável e uso proibido</h3>
+
+                           <ul className="terms-list">
+
+                              <li>É vedado publicar ameaças, ofensas, discursos de discriminação ou ódio, assédio, perseguição ou violências de qualquer natureza.</li>
+
+                              <li>É proibido divulgar dados pessoais próprios ou de terceiros (nome completo, documentos, endereço, telefone, credenciais ou imagens sem autorização).</li>
+
+                              <li>É expressamente proibido incentivar, instruir ou promover automutilação, suicídio ou condutas ilícitas.</li>
+
+                           </ul>
+
+                           <h3>3. Privacidade, minimização de dados e anonimato (LGPD)</h3>
 
                            <p>
 
-                              O Pulsan busca oferecer espaços anônimos, mas o anonimato
+                              O tratamento de dados pessoais observa os princípios da LGPD — finalidade,
 
-                              não é uma garantia absoluta. Informações poderão ser
+                              adequação, necessidade (minimização), livre acesso, qualidade dos dados,
 
-                              analisadas ou compartilhadas quando necessário para cumprir
+                              transparência, segurança, prevenção e não discriminação. Solicitamos apenas
 
-                              a lei ou proteger alguém.
+                              as informações necessárias para o funcionamento da conta e da verificação
+
+                              indicada.
 
                            </p>
-
-                           <h3>Conversas privadas</h3>
 
                            <p>
 
-                              Conversas privadas dependem da aceitação do outro usuário.
+                              A participação nos espaços de desabafo preza pela preservação da
 
-                              Ninguém é obrigado a aceitar ou continuar uma interação.
+                              identidade perante outros usuários. Contudo, nenhum ambiente conectado à
+
+                              rede oferece anonimato absoluto, podendo dados e registros técnicos ser
+
+                              tratados nos termos da lei para segurança da plataforma, prevenção de
+
+                              riscos, proteção à vida ou cumprimento de obrigação legal/ordem judicial.
 
                            </p>
 
-                           <h3>Moderação e situações de risco</h3>
+                           <h3>4. Participação de menores de 18 anos</h3>
 
                            <p>
 
-                              O Pulsan poderá utilizar moderação automática e humana para
+                              Quando utilizado por adolescentes ou em contextos escolares, o
 
-                              identificar conteúdos ofensivos, ameaças, bullying e
+                              tratamento de dados observará o melhor interesse do menor, os
 
-                              possíveis situações de risco.
+                              princípios da LGPD (Art. 14) e o Estatuto da Criança e do Adolescente
+
+                              (Lei nº 8.069/1990), incluindo a participação ou ciência de responsável
+
+                              legal quando exigida por lei.
 
                            </p>
 
-                           <h3>Declaração de aceite</h3>
+                           <h3>5. Conversas privadas e moderação</h3>
 
                            <p>
 
-                              Ao aceitar, o usuário declara que leu e compreendeu as
+                              Conversas privadas dependem de iniciativa e aceitação mútua, sem
 
-                              regras de utilização e entende que o Pulsan não é um
+                              obrigatoriedade de aceitar ou manter interações. O Pulsan pode utilizar
 
-                              serviço de emergência.
+                              moderação automatizada e revisão humana para coibir abusos e identificar
+
+                              situações de risco, aplicando medidas como advertência, restrição,
+
+                              suspensão ou bloqueio conforme a gravidade e a legislação aplicável.
 
                            </p>
+
+                           <h3>6. Direitos do titular de dados (Art. 18 da LGPD)</h3>
+
+                           <ul className="terms-list">
+
+                              <li>Confirmar a existência de tratamento e acessar seus dados pessoais.</li>
+
+                              <li>Solicitar a correção de dados incompletos, inexatos ou desatualizados.</li>
+
+                              <li>Requerer a anonimização, o bloqueio ou a eliminação de dados desnecessários, excessivos ou tratados em desconformidade com a LGPD.</li>
+
+                              <li>Obter informações sobre compartilhamento e revogar consentimentos quando aplicável.</li>
+
+                           </ul>
+
+                           <div className="terms-emergency-box">
+
+                              <strong>Apoio imediato no Brasil:</strong> em caso de sofrimento intenso,
+
+                              crise emocional ou risco imediato à vida, procure ajuda profissional ou
+
+                              ligue gratuitamente para o <strong>CVV (188 — 24h)</strong> ou o{" "}
+
+                              <strong>SAMU (192)</strong>.
+
+                           </div>
 
                            <button
 
                               type="button"
 
                               className="auth-button"
+
+                              style={{ marginTop: 18 }}
 
                               onClick={() => {
 
@@ -2567,13 +2859,33 @@ if (erroFoto) {
 
                   )}
 
-                  <button type="button" className="auth-register" onClick={() => irPara("login")}>
+                  <button
+
+                     type="button"
+
+                     className="auth-register"
+
+                     disabled={carregando || navegando}
+
+                     onClick={() => navegarPara("login")}
+
+                  >
 
                      Já tenho uma conta
 
                   </button>
 
-                  <button type="button" className="auth-back" onClick={() => irPara("inicio")}>
+                  <button
+
+                     type="button"
+
+                     className="auth-back"
+
+                     disabled={carregando || navegando}
+
+                     onClick={() => navegarPara("inicio")}
+
+                  >
 
                      <><Icon name="arrowLeft" size={14} /> Voltar</>
 

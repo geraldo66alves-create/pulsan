@@ -709,9 +709,6 @@ function normalizarSessaoPulsan() {
   if (typeof window === "undefined") return;
 
   try {
-    // A sessão do Supabase e os dados auxiliares do perfil precisam
-    // permanecer no localStorage também quando o acesso é pelo navegador.
-    // Migra apenas dados antigos do sessionStorage, sem apagar os persistentes.
     CHAVES_SESSAO_PULSAN.forEach((chave) => {
       const valorLocal = window.localStorage.getItem(chave);
       const valorSessao = window.sessionStorage.getItem(chave);
@@ -727,9 +724,33 @@ function normalizarSessaoPulsan() {
 
 normalizarSessaoPulsan();
 
+function detectarFluxoRecuperacaoNaUrl() {
+  if (typeof window === "undefined") return false;
+
+  const parametros = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+
+  return (
+    parametros.get("redefinir-senha") === "1" ||
+    (parametros.has("token_hash") &&
+      (parametros.get("type") || hash.get("type")) === "recovery") ||
+    Boolean(parametros.get("code")) ||
+    hash.get("type") === "recovery" ||
+    (Boolean(hash.get("access_token")) && Boolean(hash.get("refresh_token"))) ||
+    parametros.has("error") ||
+    parametros.has("error_description") ||
+    hash.has("error") ||
+    hash.has("error_description")
+  );
+}
+
 // APP
 
 function App() {
+  const [emFluxoRecuperacao, setEmFluxoRecuperacao] = useState(() =>
+    detectarFluxoRecuperacaoNaUrl()
+  );
+
   function usuarioEhAdministradorInicial() {
     if (typeof window === "undefined") return false;
 
@@ -771,33 +792,24 @@ function App() {
     return false;
   }
 
-  const [pagina, setPagina] = useState(() =>
-    usuarioEhAdministradorInicial() ? "painel-admin" : "inicio"
-  );
+  const [pagina, setPagina] = useState(() => {
+    if (detectarFluxoRecuperacaoNaUrl()) return "redefinir-senha";
+    return usuarioEhAdministradorInicial() ? "painel-admin" : "inicio";
+  });
 
   // RESTAURAÇÃO AUTOMÁTICA DA SESSÃO DO SUPABASE
   useEffect(() => {
     let ativo = true;
 
     function estaNoFluxoRecuperacao() {
-      const parametros = new URLSearchParams(window.location.search);
-      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-      return (
-        parametros.get("redefinir-senha") === "1" ||
-        (parametros.has("token_hash") &&
-          (parametros.get("type") || hash.get("type")) === "recovery") ||
-        Boolean(parametros.get("code")) ||
-        hash.get("type") === "recovery" ||
-        (Boolean(hash.get("access_token")) && Boolean(hash.get("refresh_token"))) ||
-        parametros.has("error") ||
-        parametros.has("error_description") ||
-        hash.has("error") ||
-        hash.has("error_description")
-      );
+      return emFluxoRecuperacao || detectarFluxoRecuperacaoNaUrl();
     }
 
-    const fluxoRecuperacaoInicial = estaNoFluxoRecuperacao();
-    if (fluxoRecuperacaoInicial) setPagina("redefinir-senha");
+    const fluxoRecuperacaoInicial = detectarFluxoRecuperacaoNaUrl();
+    if (fluxoRecuperacaoInicial) {
+      setEmFluxoRecuperacao(true);
+      setPagina("redefinir-senha");
+    }
 
     function abrirAreaDaConta(usuario) {
       if (!ativo || !usuario || estaNoFluxoRecuperacao()) return;
@@ -817,7 +829,6 @@ function App() {
         }
       }
 
-      // Não usa dados de outra conta que eventualmente tenham ficado no navegador.
       if (perfilSalvo?.id && perfilSalvo.id !== usuario.id) {
         perfilSalvo = null;
       }
@@ -853,10 +864,12 @@ function App() {
     }
 
     async function restaurarSessao() {
+      if (!supabase?.auth) return;
+
       try {
         const { data, error } = await supabase.auth.getSession();
         if (error) throw error;
-        if (data?.session?.user) {
+        if (data?.session?.user && !estaNoFluxoRecuperacao()) {
           abrirAreaDaConta(data.session.user);
         }
       } catch (erro) {
@@ -866,22 +879,32 @@ function App() {
 
     if (!fluxoRecuperacaoInicial) restaurarSessao();
 
-    const { data: listener } = supabase.auth.onAuthStateChange((evento, sessao) => {
-      if (evento === "PASSWORD_RECOVERY" || estaNoFluxoRecuperacao()) {
-        if (ativo) setPagina("redefinir-senha");
-        return;
-      }
+    const listener = supabase?.auth
+      ? supabase.auth.onAuthStateChange((evento, sessao) => {
+          if (evento === "PASSWORD_RECOVERY" || estaNoFluxoRecuperacao()) {
+            if (ativo) {
+              setEmFluxoRecuperacao(true);
+              setPagina("redefinir-senha");
+            }
+            return;
+          }
 
-      if (evento === "SIGNED_IN" || evento === "INITIAL_SESSION" || evento === "TOKEN_REFRESHED" || evento === "USER_UPDATED") {
-        if (sessao?.user) abrirAreaDaConta(sessao.user);
-      }
-    });
+          if (
+            evento === "SIGNED_IN" ||
+            evento === "INITIAL_SESSION" ||
+            evento === "TOKEN_REFRESHED" ||
+            evento === "USER_UPDATED"
+          ) {
+            if (sessao?.user) abrirAreaDaConta(sessao.user);
+          }
+        })
+      : null;
 
     return () => {
       ativo = false;
-      listener?.subscription?.unsubscribe();
+      listener?.data?.subscription?.unsubscribe?.();
     };
-  }, []);
+  }, [emFluxoRecuperacao]);
 
   function usuarioEstaLogado() {
     if (typeof window === "undefined") return false;
@@ -898,10 +921,12 @@ function App() {
 
   async function sairDaConta() {
     try {
-      const { error } = await supabase.auth.signOut();
+      if (supabase?.auth) {
+        const { error } = await supabase.auth.signOut();
 
-      if (error) {
-        console.error("Erro ao encerrar sessão:", error);
+        if (error) {
+          console.error("Erro ao encerrar sessão:", error);
+        }
       }
     } catch (erro) {
       console.error("Erro ao encerrar sessão:", erro);
@@ -915,6 +940,7 @@ function App() {
         }
       });
 
+      setEmFluxoRecuperacao(false);
       setPagina("inicio");
     }
   }
@@ -953,10 +979,13 @@ function App() {
     html.setAttribute("data-daltonismo", acessibilidade.daltonismo || "normal");
     html.setAttribute("data-libras", acessibilidade.libras ? "true" : "false");
 
-    localStorage.setItem("pulsanAcessibilidade", JSON.stringify(acessibilidade));
+    try {
+      localStorage.setItem("pulsanAcessibilidade", JSON.stringify(acessibilidade));
+    } catch (erro) {
+      console.error("Erro ao salvar configurações de acessibilidade:", erro);
+    }
   }, [acessibilidade]);
 
-  // Aplica os recursos de acessibilidade no documento inteiro.
   useEffect(() => {
     if (typeof document === "undefined") return;
 
@@ -992,555 +1021,124 @@ function App() {
         html.pulsan-textoMaior body :is(p,li,label,small) { line-height:1.7!important; }
         html.pulsan-botoesMaiores body :is(button,[role=button],input[type=button],input[type=submit]) { min-height:52px!important; padding:14px 20px!important; }
         html.pulsan-reduzirAnimacoes *, html.pulsan-reduzirAnimacoes *::before, html.pulsan-reduzirAnimacoes *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
-        html[data-pulsan-daltonismo=protanopia] { --pulsan-primaria:#0072b2; --pulsan-sucesso:#009e73; --pulsan-alerta:#e69f00; --pulsan-erro:#cc79a7; --pulsan-cor-sucesso:#009e73; --pulsan-cor-alerta:#e69f00; --pulsan-cor-erro:#cc79a7; }
-        html[data-pulsan-daltonismo=deuteranopia] { --pulsan-primaria:#0072b2; --pulsan-sucesso:#009e73; --pulsan-alerta:#e69f00; --pulsan-erro:#d55e00; --pulsan-cor-sucesso:#009e73; --pulsan-cor-alerta:#e69f00; --pulsan-cor-erro:#d55e00; }
-        html[data-pulsan-daltonismo=tritanopia] { --pulsan-primaria:#0072b2; --pulsan-sucesso:#009e73; --pulsan-alerta:#d55e00; --pulsan-erro:#cc79a7; --pulsan-cor-sucesso:#009e73; --pulsan-cor-alerta:#d55e00; --pulsan-cor-erro:#cc79a7; }
-        html[data-pulsan-daltonismo=acromatopsia] body { filter:grayscale(1); }
-        @media (prefers-reduced-motion:reduce) { html *, html *::before, html *::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; } }
       `;
       document.head.appendChild(estilo);
     }
-  }, [
-    acessibilidade.altoContraste,
-    acessibilidade.textoMaior,
-    acessibilidade.botoesMaiores,
-    acessibilidade.reduzirAnimacoes,
-    acessibilidade.daltonismo,
-  ]);
+  }, [acessibilidade]);
 
-  // VLibras global
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-
-    const idContainer = "pulsan-vlibras-widget";
-    let container = document.getElementById(idContainer);
-
-    if (!container) {
-      container = document.createElement("div");
-      container.id = idContainer;
-      container.innerHTML = '<div vw class="enabled"><div vw-access-button class="active"></div><div vw-plugin-wrapper><div class="vw-plugin-top-wrapper"></div></div></div>';
-      document.body.appendChild(container);
-    }
-
-    container.style.display = acessibilidade.libras ? "block" : "none";
-    if (!acessibilidade.libras) return;
-
-    const inicializar = () => {
-      if (!window.VLibras?.Widget || window.__pulsanVLibrasInitialized) return;
-
-      try {
-        new window.VLibras.Widget("https://vlibras.gov.br/app");
-        window.__pulsanVLibrasInitialized = true;
-      } catch (erro) {
-        console.error("Não foi possível iniciar o VLibras:", erro);
-      }
-    };
-
-    let script = document.getElementById("pulsan-vlibras-script");
-
-    if (window.VLibras?.Widget) {
-      inicializar();
-    } else if (!script) {
-      script = document.createElement("script");
-      script.id = "pulsan-vlibras-script";
-      script.src = "https://vlibras.gov.br/app/vlibras-plugin.js";
-      script.async = true;
-      script.onload = inicializar;
-      script.onerror = () => console.error("Não foi possível carregar o script do VLibras.");
-      document.body.appendChild(script);
-    } else if (script.dataset.carregado === "true") {
-      inicializar();
-    } else {
-      script.addEventListener("load", inicializar, { once: true });
-    }
-  }, [acessibilidade.libras]);
-
-  function alterarAcessibilidade(opcao, valor) {
+  function alterarAcessibilidade(chave, valor) {
     setAcessibilidade((anterior) => ({
       ...anterior,
-      [opcao]: valor,
+      [chave]: valor,
     }));
   }
 
-  // VERIFICAR TIPO DE USUÁRIO
-
-  function usuarioEhEquipePulsan() {
-    return usuarioEhAdministradorInicial();
-  }
-
-  // TEMA GLOBAL
+  // TEMA GLOBAL (CLARO / ESCURO)
 
   const [tema, setTema] = useState(() => {
-    const temaSalvo = localStorage.getItem("pulsanTema");
-    return temaSalvo === "escuro" ? "escuro" : "claro";
+    try {
+      return localStorage.getItem("pulsanTema") || "claro";
+    } catch {
+      return "claro";
+    }
   });
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", tema);
-    localStorage.setItem("pulsanTema", tema);
+    try {
+      localStorage.setItem("pulsanTema", tema);
+    } catch (erro) {
+      console.error("Erro ao salvar tema:", erro);
+    }
   }, [tema]);
 
-  // RECUPERAÇÃO DE SENHA — SUPABASE AUTH
-
-  useEffect(() => {
-    const parametros = new URLSearchParams(window.location.search);
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-
-    const solicitouRedefinicao =
-      parametros.get("redefinir-senha") === "1" ||
-      (parametros.has("token_hash") && (parametros.get("type") || hash.get("type")) === "recovery") ||
-      Boolean(parametros.get("code")) ||
-      hash.get("type") === "recovery" ||
-      (Boolean(hash.get("access_token")) && Boolean(hash.get("refresh_token"))) ||
-      parametros.has("error") ||
-      parametros.has("error_description") ||
-      hash.has("error") ||
-      hash.has("error_description");
-
-    if (solicitouRedefinicao) {
-      setPagina("redefinir-senha");
-    }
-  }, []);
-
-  // PROTEÇÃO DA EQUIPE PULSAN
-
-  useEffect(() => {
-    const administrador = usuarioEhEquipePulsan();
-
-    const paginasPermitidasAdmin = [
-      "painel-admin",
-      "alertas",
-      "gestao-psicologos",
-      "redefinir-senha",
-    ];
-
-    if (administrador && !paginasPermitidasAdmin.includes(pagina)) {
-      setPagina("painel-admin");
-      return;
-    }
-
-    if (!administrador && pagina === "painel-admin") {
-      setPagina("inicio");
-    }
-  }, [pagina]);
-
-  // ALTERAR TEMA
-
   function alterarTema(novoTema) {
-    if (novoTema !== "claro" && novoTema !== "escuro") return;
     setTema(novoTema);
   }
 
-  // NAVEGAÇÃO
-
   function irPara(novaPagina) {
-    const paginasPublicas = [
-      "inicio",
-      "login",
-      "cadastro",
-      "recuperar-senha",
-      "redefinir-senha",
-    ];
-
-    if (!paginasPublicas.includes(novaPagina) && !usuarioEstaLogado()) {
-      setPagina("login");
-      return;
+    if (novaPagina !== "redefinir-senha") {
+      setEmFluxoRecuperacao(false);
     }
-
-    if (usuarioEhEquipePulsan()) {
-      const paginasPermitidasAdmin = [
-        "painel-admin",
-        "alertas",
-        "gestao-psicologos",
-        "redefinir-senha",
-      ];
-
-      if (!paginasPermitidasAdmin.includes(novaPagina)) {
-        setPagina("painel-admin");
-
-        window.scrollTo({
-          top: 0,
-          behavior: acessibilidade.reduzirAnimacoes ? "auto" : "smooth",
-        });
-
-        return;
-      }
-    }
-
-    if (novaPagina === "painel-admin" && !usuarioEhEquipePulsan()) {
-      setPagina("inicio");
-      return;
-    }
-
     setPagina(novaPagina);
+
+    const reduzirMovimento =
+      Boolean(acessibilidade?.reduzirAnimacoes) ||
+      document.documentElement.getAttribute("data-reduzir-animacoes") === "true" ||
+      (typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
     window.scrollTo({
       top: 0,
-      behavior: acessibilidade.reduzirAnimacoes ? "auto" : "smooth",
+      behavior: reduzirMovimento ? "auto" : "smooth",
     });
   }
-    // BLOQUEIO FINAL DA CONTA ADMINISTRATIVA
 
-  if (usuarioEhEquipePulsan() && pagina === "painel-admin") {
-    return (
-      <PainelAdmin
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
+  const propsComuns = {
+    pagina,
+    irPara,
+    tema,
+    alterarTema,
+    acessibilidade,
+    alterarAcessibilidade,
+    sairDaConta,
+    usuarioEstaLogado,
+    pulsAnEstaInstalado,
+  };
 
-  // PRIMEIRO ACESSO — CONFIGURAÇÃO DE ACESSIBILIDADE
-
-  if (pagina === "acessibilidade-inicial") {
-    return (
-      <div
-        className={`pulsan-app tema-${tema} ${acessibilidade.altoContraste ? "acessibilidade-alto-contraste" : ""} ${acessibilidade.textoMaior ? "acessibilidade-texto-maior" : ""} ${acessibilidade.botoesMaiores ? "acessibilidade-botoes-maiores" : ""} ${acessibilidade.reduzirAnimacoes ? "acessibilidade-reduzir-animacoes" : ""} ${acessibilidade.daltonismo && acessibilidade.daltonismo !== "normal" ? `acessibilidade-${acessibilidade.daltonismo}` : ""} ${acessibilidade.libras ? "acessibilidade-libras" : ""}`}
-        style={{
-          minHeight: "100vh",
-          width: "100%",
-          background: "var(--pulsan-bg, #fff)",
-          color: "var(--pulsan-texto, #0F2D5B)",
-        }}
-      >
-        <AcessibilidadeInicial
-          irPara={irPara}
-          tema={tema}
-          acessibilidade={acessibilidade}
-          alterarAcessibilidade={alterarAcessibilidade}
-        />
-      </div>
-    );
-  }
-
-  // TELA INICIAL
-
-  if (pagina === "inicio") {
-    return <Inicio irPara={irPara} />;
-  }
-
-  // LOGIN
-
-  if (pagina === "login") {
-    return <Login irPara={irPara} />;
-  }
-
-  // CADASTRO
-
-  if (pagina === "cadastro") {
-    return <Cadastro irPara={irPara} />;
-  }
-
-  // PÁGINAS INTERNAS
-
-  let conteudo = null;
-
-  if (pagina === "ambiente") {
-    conteudo = (
-      <Ambiente
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "desabafar") {
-    conteudo = (
-      <Desabafar
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "checkin-emocional") {
-    conteudo = <CheckinEmocional />;
-  }
-
-  if (pagina === "reflexao") {
-    conteudo = (
-      <Reflexao
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "alertas") {
-    conteudo = (
-      <Alertas
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "gestao-psicologos") {
-    conteudo = (
-      <GestaoPsicologos
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "painel-admin") {
-    conteudo = (
-      <PainelAdmin
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "solicitacoes") {
-    conteudo = (
-      <Conversas
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "conversa") {
-    conteudo = (
-      <Conversas
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "solicitar-ajuda") {
-    const cursoConcluido =
-      typeof window !== "undefined" &&
-      window.localStorage.getItem("pulsanMiniCursoChatConcluido") === "true";
-
-    if (!cursoConcluido) {
-      conteudo = (
-        <main
-          style={{
-            minHeight: "100vh",
-            padding: "32px 18px 110px",
-            background: "var(--pulsan-bg, #EAF3FF)",
-            color: "var(--pulsan-texto, #0F2D5B)",
-            boxSizing: "border-box",
-          }}
-        >
-          <section
-            style={{
-              width: "min(620px, 100%)",
-              margin: "40px auto",
-              padding: "32px",
-              background: "var(--pulsan-card, #FFFFFF)",
-              border: "1px solid var(--pulsan-borda, #A8C7FF)",
-              borderRadius: 24,
-              textAlign: "center",
-              boxShadow: "0 14px 40px rgba(15,45,91,.10)",
-            }}
-          >
-            <div style={{ fontSize: 48, marginBottom: 12 }}>💙</div>
-            <h1 style={{ margin: "0 0 12px", fontSize: 28 }}>
-              Antes de solicitar um chat
-            </h1>
-            <p
-              style={{
-                margin: "0 auto 24px",
-                maxWidth: 500,
-                lineHeight: 1.65,
-                color: "var(--pulsan-texto-secundario, #5F7695)",
-              }}
-            >
-              Para tornar o PULSAN um espaço mais seguro, você precisa concluir
-              o mini curso sobre como acolher, escutar e respeitar quem precisa
-              de ajuda.
-            </p>
-            <button
-              type="button"
-              onClick={() => irPara("mini-curso-chat")}
-              style={{
-                width: "100%",
-                border: 0,
-                borderRadius: 16,
-                padding: "15px 20px",
-                background: "var(--pulsan-primaria, #3A7DFF)",
-                color: "#FFFFFF",
-                fontWeight: 800,
-                fontSize: 15,
-                cursor: "pointer",
-              }}
-            >
-              Fazer mini curso
-            </button>
-          </section>
-        </main>
-      );
-    } else {
-      conteudo = (
-        <SolicitarAjuda
-          irPara={irPara}
-          tema={tema}
-          alterarTema={alterarTema}
-          acessibilidade={acessibilidade}
-          alterarAcessibilidade={alterarAcessibilidade}
-        />
-      );
+  function renderizarPagina() {
+    switch (pagina) {
+      case "inicio":
+        return <Inicio {...propsComuns} />;
+      case "login":
+        return <Login {...propsComuns} />;
+      case "painel-admin":
+        return <PainelAdmin {...propsComuns} />;
+      case "gestao-psicologos":
+        return <GestaoPsicologos {...propsComuns} />;
+      case "alertas":
+        return <Alertas {...propsComuns} />;
+      case "cadastro":
+        return <Cadastro {...propsComuns} />;
+      case "ambiente":
+        return <Ambiente {...propsComuns} />;
+      case "desabafar":
+        return <Desabafar {...propsComuns} />;
+      case "reflexao":
+        return <Reflexao {...propsComuns} />;
+      case "conversa":
+        return <Conversas {...propsComuns} />;
+      case "solicitacoes":
+        return <Solicitacoes {...propsComuns} />;
+      case "solicitar-ajuda":
+        return <SolicitarAjuda {...propsComuns} />;
+      case "avaliacao":
+        return <Avaliacao {...propsComuns} />;
+      case "perfil":
+        return <Perfil {...propsComuns} />;
+      case "acessibilidade":
+        return <Acessibilidade {...propsComuns} />;
+      case "acessibilidade-inicial":
+        return <AcessibilidadeInicial {...propsComuns} />;
+      case "premios":
+        return <Premios {...propsComuns} />;
+      case "recuperar-senha":
+        return <RecuperarSenha {...propsComuns} />;
+      case "redefinir-senha":
+        return <RedefinirSenha {...propsComuns} />;
+      case "mini-curso-chat":
+        return <MiniCursoChat {...propsComuns} />;
+      case "checkin-emocional":
+        return <CheckinEmocional {...propsComuns} />;
+      case "autocuidado":
+        return <Autocuidado {...propsComuns} />;
+      default:
+        return <Inicio {...propsComuns} />;
     }
   }
 
-  if (pagina === "mini-curso-chat") {
-    conteudo = (
-      <MiniCursoChat
-        irPara={irPara}
-        tema={tema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "autocuidado") {
-    conteudo = (
-      <Autocuidado
-        irPara={irPara}
-        acessibilidade={acessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "avaliacao") {
-    conteudo = (
-      <Avaliacao
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "perfil") {
-    conteudo = (
-      <Perfil
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-        sairDaConta={sairDaConta}
-      />
-    );
-  }
-
-  if (pagina === "acessibilidade") {
-    conteudo = (
-      <Acessibilidade
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "premios") {
-    conteudo = (
-      <Premios
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "recuperar-senha") {
-    conteudo = (
-      <RecuperarSenha
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  if (pagina === "redefinir-senha") {
-    conteudo = (
-      <RedefinirSenha
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  // FALLBACK
-
-  if (!conteudo) {
-    conteudo = (
-      <Ambiente
-        irPara={irPara}
-        tema={tema}
-        alterarTema={alterarTema}
-        acessibilidade={acessibilidade}
-        alterarAcessibilidade={alterarAcessibilidade}
-      />
-    );
-  }
-
-  // PÁGINA + MENU
-
   return (
-    <>
-      <div
-        className={`pulsan-app tema-${tema} ${acessibilidade.altoContraste ? "acessibilidade-alto-contraste" : ""} ${acessibilidade.textoMaior ? "acessibilidade-texto-maior" : ""} ${acessibilidade.botoesMaiores ? "acessibilidade-botoes-maiores" : ""} ${acessibilidade.reduzirAnimacoes ? "acessibilidade-reduzir-animacoes" : ""} ${acessibilidade.daltonismo && acessibilidade.daltonismo !== "normal" ? `acessibilidade-${acessibilidade.daltonismo}` : ""} ${acessibilidade.libras ? "acessibilidade-libras" : ""}`}
-        style={{
-          minHeight: "100vh",
-          width: "100%",
-          paddingBottom: "76px",
-          boxSizing: "border-box",
-          overflowX: "hidden",
-          background: "var(--pulsan-bg, #fffdf9)",
-          color: "var(--pulsan-texto, #172c35)",
-        }}
-      >
-        {conteudo}
-      </div>
-
+    <div className="pulsan-app">
       <ComandoVozGlobal
         irPara={irPara}
         tema={tema}
@@ -1548,16 +1146,10 @@ function App() {
         acessibilidade={acessibilidade}
         alterarAcessibilidade={alterarAcessibilidade}
       />
-
+      {renderizarPagina()}
       <InstalacaoPulsan />
-
-      {!usuarioEhEquipePulsan() && (
-        <MenuInferior
-          pagina={pagina}
-          irPara={irPara}
-        />
-      )}
-    </>
+      <MenuInferior pagina={pagina} irPara={irPara} />
+    </div>
   );
 }
 
